@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>🖼️ Moldura do mês grátis — Postou</title>
+<meta name="description" content="Coloque a moldura do mês na sua foto em 1 toque e entre na brincadeira do Sua vez! Grátis, direto do celular.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Postou">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:url" content="https://postou.app.br/moldura.html">
+<meta property="og:title" content="🖼️ Moldura do mês grátis">
+<meta property="og:description" content="Sua foto com a moldura do mês em 1 toque — pronta pro story e pro Sua vez 💜">
+<meta property="og:image" content="https://postou.app.br/icon-512.png">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root{ --g1:#7c3aed; --g2:#ec4899; --txt:#2e1065; --muted:#6b5b8a; --line:#e9dffc; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:#faf7ff; color:var(--txt); }
+  .topo{ background:linear-gradient(135deg,var(--g1),var(--g2)); color:#fff; padding:22px 16px 18px; text-align:center; }
+  .topo h1{ margin:0; font-size:1.45rem; }
+  .topo p{ margin:6px 0 0; opacity:.95; font-size:.95rem; }
+  main{ max-width:520px; margin:0 auto; padding:14px; }
+  .passo{ background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin-bottom:12px; }
+  .passo h2{ font-size:1rem; margin:0 0 8px; }
+  .chips{ display:flex; flex-wrap:wrap; gap:6px; }
+  .chip{ border:1.5px solid var(--line); background:#fff; color:var(--txt); border-radius:999px; padding:8px 12px; font-size:.92rem; cursor:pointer; }
+  .chip.on{ border-color:var(--g1); background:#f3e8ff; font-weight:700; }
+  .grande{ display:block; width:100%; text-align:center; border:0; border-radius:14px; padding:14px; font-size:1.05rem; font-weight:800; color:#fff; background:linear-gradient(135deg,var(--g1),var(--g2)); cursor:pointer; }
+  .claro{ background:#fff; color:var(--g1); border:2px solid var(--g1); }
+  #tela{ width:100%; height:auto; border-radius:14px; display:block; background:#e9e3f5; touch-action:none; }
+  .dica{ font-size:.82rem; color:var(--muted); margin:6px 0 0; line-height:1.45; }
+  input[type=range]{ width:100%; }
+  .rodape{ text-align:center; font-size:.82rem; color:var(--muted); padding:18px 10px 30px; line-height:1.6; }
+  .rodape a{ color:var(--g1); font-weight:700; text-decoration:none; }
+  ol{ margin:6px 0 0 18px; padding:0; font-size:.9rem; line-height:1.55; }
+</style>
+</head>
+<body>
+<div class="topo">
+  <h1>🖼️ Moldura do mês</h1>
+  <p>Sua foto com moldura em 1 toque — pronta pro story e pro <b>"Sua vez"</b> 💜</p>
+</div>
+<main>
+  <div class="passo">
+    <h2>1. Escolha a moldura</h2>
+    <div class="chips" id="temas"></div>
+    <div class="chips" id="idiomas" style="margin-top:8px"></div>
+  </div>
+  <div class="passo">
+    <h2>2. Escolha a sua foto</h2>
+    <label class="grande" style="cursor:pointer">📷 Escolher foto<input type="file" id="arq" accept="image/*" style="display:none"></label>
+    <div class="chips" id="formatos" style="margin-top:8px"></div>
+  </div>
+  <div class="passo">
+    <h2>3. Ajuste e salve</h2>
+    <canvas id="tela" width="1080" height="1920"></canvas>
+    <p class="dica" id="ajusteDica">Arraste a foto com o dedo pra centralizar. 👇 Zoom:</p>
+    <input type="range" id="zoom" min="100" max="300" value="100">
+    <button class="grande" id="salvar" style="margin-top:10px">📲 Salvar / compartilhar</button>
+    <p class="dica" id="status"></p>
+  </div>
+  <div class="passo">
+    <h2>💜 Como entrar no "Sua vez"</h2>
+    <ol>
+      <li>Salve a sua foto com a moldura (botão acima).</li>
+      <li>No Instagram, toque na figurinha <b>"Sua vez"</b> do story de quem te chamou.</li>
+      <li>Escolha a foto que você salvou e publique.</li>
+      <li>Marque as amigas pra elas entrarem também! 🎉</li>
+    </ol>
+    <p class="dica">Sua foto não sai do seu celular — tudo é feito aqui mesmo. 🔒</p>
+  </div>
+</main>
+<div class="rodape">
+  Molduras novas todo mês 🗓️<br>
+  Feito com 💜 pelo <a href="https://postou.app.br/" target="_blank" rel="noopener">Postou</a> — suas redes organizadas num lugar só
+</div>
+<script>
+/* 🖼️ Molduras do mês — desenhadas pelo Postou (sem imagem de fora, servem em qualquer tamanho) */
+const MOLDURAS = [
+  { id:'natal',        nome:'🎄 Natal',            meses:[11,12],  pt:'Feliz Natal',       en:'Merry Christmas' },
+  { id:'anonovo',      nome:'🥂 Ano Novo',         meses:[12,1],   pt:'Feliz Ano Novo',    en:'Happy New Year' },
+  { id:'gratidao',     nome:'🍂 Gratidão',         meses:[11],     pt:'Gratidão',          en:'Happy Thanksgiving' },
+  { id:'aniversario',  nome:'🎂 Aniversário',      meses:[1,2,3,4,5,6,7,8,9,10,11,12], pt:'Parabéns!', en:'Happy Birthday!' },
+];
+function moldurasDoMes(){ const m=new Date().getMonth()+1; const doMes=MOLDURAS.filter(x=>x.meses.includes(m) && x.meses.length<12); return { doMes, outras: MOLDURAS.filter(x=>!doMes.includes(x)) }; }
+function _rnd(seed){ let s=seed>>>0; return ()=>{ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
+/* desenha a moldura por cima do que já está no canvas (W×H). idioma: 'pt' | 'en' | 'sem' (sem texto) */
+function desenharMoldura(c, W, H, temaId, idioma){
+  const t = MOLDURAS.find(x=>x.id===temaId); if(!t) return;
+  const u = Math.min(W,H), b = Math.round(u*0.065);           /* espessura da borda */
+  const r = _rnd(temaId.length*977 + 31);
+  const P = { natal:{a:'#b91c1c',b:'#166534',ouro:'#facc15',txt:'#fff'}, anonovo:{a:'#0f172a',b:'#1e3a8a',ouro:'#fbbf24',txt:'#fde68a'},
+              gratidao:{a:'#9a3412',b:'#b45309',ouro:'#fde68a',txt:'#fff7ed'}, aniversario:{a:'#7c3aed',b:'#ec4899',ouro:'#fde047',txt:'#fff'} }[temaId];
+  c.save();
+  /* borda com degradê */
+  const g = c.createLinearGradient(0,0,W,H); g.addColorStop(0,P.a); g.addColorStop(1,P.b);
+  c.fillStyle = g;
+  c.beginPath(); c.rect(0,0,W,H); c.rect(b,b,W-2*b,H-2*b); c.fill('evenodd');
+  /* fio dourado por dentro */
+  c.strokeStyle = P.ouro; c.lineWidth = Math.max(2, u*0.006); c.strokeRect(b, b, W-2*b, H-2*b);
+  const emoji = (ch, x, y, s, rot)=>{ c.save(); c.translate(x,y); c.rotate(rot||0); c.font = Math.round(s)+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(ch,0,0); c.restore(); };
+  const naBorda = (n, lista, tam)=>{ /* enfeites em cima da borda, uniformes */
+    const per = 2*(W+H), passo = per/n;
+    for(let i=0;i<n;i++){
+      let d = (i+0.5)*passo, x, y;
+      if(d < W){ x=d; y=b*0.5; } else if((d-=W) < H){ x=W-b*0.5; y=d; } else if((d-=H) < W){ x=W-d; y=H-b*0.5; } else { d-=W; x=b*0.5; y=H-d; }
+      emoji(lista[i%lista.length], x, y, tam*(0.85+r()*0.3), (r()-0.5)*0.6);
+    }
+  };
+  const cantos = (lista, tam)=>{ /* buquê de enfeites nos 4 cantos */
+    [[b*1.1,b*1.1],[W-b*1.1,b*1.1],[b*1.1,H-b*1.1],[W-b*1.1,H-b*1.1]].forEach(([x,y],k)=>{
+      emoji(lista[k%lista.length], x, y, tam, (r()-0.5)*0.5);
+      emoji(lista[(k+1)%lista.length], x+(x<W/2?1:-1)*tam*0.62, y+(y<H/2?1:-1)*tam*0.18, tam*0.62, (r()-0.5)*0.7);
+      emoji(lista[(k+2)%lista.length], x+(x<W/2?1:-1)*tam*0.15, y+(y<H/2?1:-1)*tam*0.62, tam*0.55, (r()-0.5)*0.7);
+    });
+  };
+  if(temaId==='natal'){
+    /* bolinhas penduradas no topo */
+    for(let i=0;i<7;i++){ const x = W*(0.2+i*0.1), fio = u*(0.04+ (i%3)*0.03); c.strokeStyle=P.ouro; c.lineWidth=Math.max(1,u*0.003); c.beginPath(); c.moveTo(x,b); c.lineTo(x,b+fio); c.stroke();
+      c.fillStyle = ['#dc2626','#facc15','#16a34a','#f8fafc'][i%4]; c.beginPath(); c.arc(x, b+fio+u*0.018, u*0.02, 0, Math.PI*2); c.fill(); }
+    naBorda(22, ['❄️','⭐'], b*0.8); cantos(['🎄','🎁','🎅'], u*0.13);
+  } else if(temaId==='anonovo'){
+    for(let i=0;i<60;i++){ const x=r()*W, y=r()*H; if(x>b*2.2 && x<W-b*2.2 && y>b*2.2 && y<H-b*2.2) continue; c.fillStyle=['#fbbf24','#f8fafc','#fde68a','#93c5fd'][i%4]; c.beginPath(); c.arc(x,y,u*(0.004+r()*0.006),0,Math.PI*2); c.fill(); }
+    naBorda(20, ['✨','⭐'], b*0.75); cantos(['🍾','🥂','🎉'], u*0.13);
+  } else if(temaId==='gratidao'){
+    naBorda(22, ['🍂','🍁'], b*0.85); cantos(['🌻','🍁','🥧'], u*0.13);
+  } else if(temaId==='aniversario'){
+    for(let i=0;i<50;i++){ const x=r()*W, y=r()*H; if(x>b*2 && x<W-b*2 && y>b*2 && y<H-b*2) continue; c.fillStyle=['#fde047','#f472b6','#60a5fa','#34d399','#fff'][i%5]; c.save(); c.translate(x,y); c.rotate(r()*3); c.fillRect(-u*0.008,-u*0.003,u*0.016,u*0.006); c.restore(); }
+    naBorda(18, ['🎈','🎉'], b*0.85); cantos(['🎈','🎂','🎁'], u*0.13);
+  }
+  /* faixa com o texto embaixo */
+  if(idioma!=='sem'){
+    const txt = idioma==='en' ? t.en : t.pt;
+    const fs = Math.round(u*0.075); c.font = '800 '+fs+'px "Trebuchet MS","Segoe UI",system-ui,sans-serif';
+    const tw = c.measureText(txt).width, ph = fs*1.45, pw = Math.min(W-2*b-u*0.04, tw + fs*1.4), px = (W-pw)/2, py = H - b - ph - u*0.03;
+    c.shadowColor='rgba(0,0,0,.35)'; c.shadowBlur=u*0.02;
+    const gf = c.createLinearGradient(px,0,px+pw,0); gf.addColorStop(0,P.a); gf.addColorStop(1,P.b); c.fillStyle = gf;
+    const rr = ph/2; c.beginPath(); c.moveTo(px+rr,py); c.arcTo(px+pw,py,px+pw,py+ph,rr); c.arcTo(px+pw,py+ph,px,py+ph,rr); c.arcTo(px,py+ph,px,py,rr); c.arcTo(px,py,px+pw,py,rr); c.closePath(); c.fill();
+    c.shadowBlur=0; c.strokeStyle=P.ouro; c.lineWidth=Math.max(2,u*0.005); c.stroke();
+    c.fillStyle = P.txt; c.textAlign='center'; c.textBaseline='middle'; c.fillText(txt, W/2, py+ph/2+fs*0.04, pw-fs*0.6);
+  }
+  c.restore();
+}
+
+/* ---------- página pública ---------- */
+(function(){
+  const cv = document.getElementById('tela'), c = cv.getContext('2d');
+  const st = { tema: null, idioma: 'pt', formato: 'story', img: null, zoom: 1, dx: 0, dy: 0 };
+  const { doMes, outras } = moldurasDoMes();
+  const lista = doMes.concat(outras);
+  st.tema = (lista[0] || MOLDURAS[0]).id;
+  const chips = (el, itens, chave, ao) => {
+    el.innerHTML = itens.map(([v, t]) => `<button type="button" class="chip${st[chave]===v?' on':''}" data-v="${v}">${t}</button>`).join('');
+    el.onclick = e => { const b = e.target.closest('button'); if(!b) return; st[chave] = b.dataset.v; chips(el, itens, chave, ao); if(ao) ao(); desenhar(); };
+  };
+  chips(document.getElementById('temas'), lista.map(m => [m.id, m.nome]), 'tema');
+  chips(document.getElementById('idiomas'), [['pt','🇧🇷 Português'],['en','🇺🇸 English'],['sem','Sem texto']], 'idioma');
+  chips(document.getElementById('formatos'), [['story','📱 Story (em pé)'],['feed','🖼️ Feed (4:5)']], 'formato', () => { cv.height = st.formato==='story' ? 1920 : 1350; st.dx = st.dy = 0; });
+  const status = document.getElementById('status');
+
+  function desenhar(){
+    const W = cv.width, H = cv.height;
+    c.clearRect(0,0,W,H);
+    if(st.img){
+      const iw = st.img.width, ih = st.img.height, esc = Math.max(W/iw, H/ih) * st.zoom;
+      const w = iw*esc, h = ih*esc;
+      const maxX = Math.max(0,(w-W)/2), maxY = Math.max(0,(h-H)/2);
+      st.dx = Math.max(-maxX, Math.min(maxX, st.dx)); st.dy = Math.max(-maxY, Math.min(maxY, st.dy));
+      c.drawImage(st.img, (W-w)/2 + st.dx, (H-h)/2 + st.dy, w, h);
+    } else {
+      const g = c.createLinearGradient(0,0,0,H); g.addColorStop(0,'#c4b5fd'); g.addColorStop(1,'#f9a8d4'); c.fillStyle = g; c.fillRect(0,0,W,H);
+      c.fillStyle = '#fff'; c.font = '800 70px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('📷 Sua foto aqui', W/2, H/2);
+    }
+    desenharMoldura(c, W, H, st.tema, st.idioma);
+    /* crédito discreto (pílula pequena no rodapé) */
+    const u = Math.min(W,H), fs = Math.round(u*0.024); c.save(); c.font = '700 '+fs+'px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+    const txt = 'postou.app.br', tw = c.measureText(txt).width, ph = fs*1.5, pw = tw + fs*1.2, px = (W-pw)/2, py = H - u*0.065/2 - ph/2;
+    c.fillStyle = 'rgba(0,0,0,.35)'; const r = ph/2; c.beginPath(); c.moveTo(px+r,py); c.arcTo(px+pw,py,px+pw,py+ph,r); c.arcTo(px+pw,py+ph,px,py+ph,r); c.arcTo(px,py+ph,px,py,r); c.arcTo(px,py,px+pw,py,r); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.92)'; c.fillText(txt, W/2, py+ph/2); c.restore();
+  }
+
+  document.getElementById('arq').onchange = async e => {
+    const f = e.target.files[0]; if(!f) return;
+    status.textContent = '⏳ Abrindo a foto…';
+    try{
+      let img;
+      try{ img = await createImageBitmap(f); }
+      catch(_){ img = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = falha; i.src = URL.createObjectURL(f); }); }
+      st.img = img; st.zoom = 1; st.dx = st.dy = 0; document.getElementById('zoom').value = 100;
+      status.textContent = ''; desenhar();
+      cv.scrollIntoView({ behavior:'smooth', block:'center' });
+    }catch(err){ status.textContent = '🙈 Não consegui abrir essa foto. Tente outra (JPG ou PNG). 💜'; }
+  };
+  document.getElementById('zoom').oninput = e => { st.zoom = e.target.value/100; desenhar(); };
+
+  /* arrastar com o dedo / mouse */
+  let arr = null;
+  const pos = ev => { const r = cv.getBoundingClientRect(); return [ (ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height ]; };
+  cv.addEventListener('pointerdown', ev => { if(!st.img) return; arr = pos(ev); cv.setPointerCapture(ev.pointerId); });
+  cv.addEventListener('pointermove', ev => { if(!arr) return; const p = pos(ev); st.dx += p[0]-arr[0]; st.dy += p[1]-arr[1]; arr = p; desenhar(); });
+  cv.addEventListener('pointerup', () => { arr = null; });
+  cv.addEventListener('pointercancel', () => { arr = null; });
+
+  document.getElementById('salvar').onclick = async () => {
+    if(!st.img){ status.textContent = '📷 Escolha a sua foto primeiro (passo 2). 💜'; return; }
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.93));
+    const nome = 'moldura-' + st.tema + '.jpg';
+    const file = new File([blob], nome, { type:'image/jpeg' });
+    try{
+      if(navigator.canShare && navigator.canShare({ files:[file] })){
+        await navigator.share({ files:[file] });
+        status.textContent = '✅ Pronto! Agora é só postar no story com a figurinha "Sua vez". 💜';
+        return;
+      }
+    }catch(err){ if(err && err.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    status.textContent = '✅ Foto baixada! No iPhone: toque e segure a foto pra "Salvar em Fotos", se precisar. 💜';
+  };
+  desenhar();
+})();
+</script>
+</body>
+</html>
