@@ -503,6 +503,36 @@ function midiaDoStory(p) {
   if (m.length && p.midiaStory && p.midiaStory.url && p.midiaStory.de === m[0].url) return [{ url: p.midiaStory.url, tipo: 'imagem' }];
   return m;
 }
+
+// 📱 story pela API aceita vídeo de no máximo 60s → corta em partes de até 59s (máx. 4), como o app do Instagram faz
+const _partesStory = new Map();
+async function partesDoStory(m, userId) {
+  if (!m || m.tipo !== 'video' || !m.url) return [m];
+  if (_partesStory.has(m.url)) return _partesStory.get(m.url);
+  const pasta = mkdtempSync(join(tmpdir(), 'story-')), ent = join(pasta, 'entrada');
+  const r = await fetch(m.url); if (!r.ok) throw new Error('não baixei o vídeo do story (' + r.status + ')');
+  writeFileSync(ent, Buffer.from(await r.arrayBuffer()));
+  try { execFileSync('ffprobe', ['-version'], { stdio: 'ignore' }); }
+  catch { log('   📦 instalando o ffmpeg (só quando precisa)…'); execFileSync('bash', ['-c', 'sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg'], { stdio: 'ignore' }); }
+  const dur = parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', ent]).toString()) || 0;
+  if (dur <= 59.5) { _partesStory.set(m.url, [m]); return [m]; }
+  const PEDACO = 59, n = Math.min(4, Math.ceil(dur / PEDACO));
+  if (dur > PEDACO * 4) log(`   ⚠️ vídeo de ${Math.round(dur)}s: no story vão só os primeiros ${PEDACO * 4}s (4 partes)`);
+  log(`   ✂️ story com vídeo de ${Math.round(dur)}s → ${n} partes de até ${PEDACO}s`);
+  const partes = [];
+  for (let i = 0; i < n; i++) {
+    const sai = join(pasta, 'parte' + i + '.mp4');
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', String(i * PEDACO), '-i', ent, '-t', String(PEDACO), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21',
+      '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-movflags', '+faststart', sai]);
+    const caminho = userId + '/story-parte-' + Date.now() + '-' + (i + 1) + '.mp4';
+    const up = await fetch(SB_URL + '/storage/v1/object/midias/' + caminho, { method: 'POST',
+      headers: { ...sbHeaders({ 'Content-Type': 'video/mp4', 'x-upsert': 'true' }) }, body: readFileSync(sai) });
+    if (!up.ok) throw new Error('não consegui guardar a parte ' + (i + 1) + ' do story (' + up.status + ')');
+    partes.push({ ...m, url: SB_URL + '/storage/v1/object/public/midias/' + caminho, nome: 'story-parte-' + (i + 1) + '.mp4' });
+  }
+  _partesStory.set(m.url, partes);
+  return partes;
+}
 function legendaDe(p, rede) { return (p.legendas && p.legendas[rede]) || p.legenda || ''; }
 
 async function esperarContainer(id, token, maxSeg = 300, base = '') {
@@ -857,7 +887,21 @@ async function main() {
         try {
           const ehStoryIG = rede === 'instagram_story' || storyOutro || (p.tipo === 'story' && rede === 'instagram');
           const pp = ehStoryIG ? { ...p, tipo: 'story', midias: midiaDoStory(p), _alt: midiasDoPost(p).slice(0, 1) } : p;
-          if (contaYT) {
+          if (ehStoryIG && !contaYT && !contaTH && (contaIG || pagina)) {
+            const partes = await partesDoStory(pp.midias[0], row.user_id);
+            if (partes.length > 1) {
+              const destino = contaIG ? { ig_id: contaIG.ig_id, token: contaIG.token, base: contaIG.api === 'ig' ? GRAPH_IG : '' } : pagina;
+              const ids = [];
+              for (const [i, pt] of partes.entries()) {
+                const r1 = await publicarInstagram({ ...pp, midias: [pt], _alt: [pt] }, destino);
+                ids.push(r1.id); log(`   ✅ parte ${i + 1}/${partes.length}`, r1.id);
+              }
+              resultado = { id: ids[ids.length - 1], story: true, partes: ids };
+            }
+          }
+          if (resultado) {
+            // story em partes já publicado acima
+          } else if (contaYT) {
             resultado = await publicarYouTube(p, contaYT);
           } else if (contaTH) {
             resultado = await publicarThreads(pp, contaTH);
