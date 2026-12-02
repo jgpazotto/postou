@@ -4869,6 +4869,7 @@ function orgDesenhar(){
     ${[['todas','Todas ('+orgItens.length+')'],['estrelas','⭐ Favoritas ('+est.length+')'],['apagar','🗑️ Pra apagar ('+ruins.length+')']].map(([k,t])=>`<button class="${orgFiltro===k?'btn':'btn-claro'}" style="padding:6px 12px;font-size:.82rem" onclick="orgFiltro='${k}';orgDesenhar()">${t}</button>`).join('')}
     <span style="flex:1"></span>
     <button class="btn" style="padding:6px 12px;font-size:.82rem" onclick="orgVirarPost()" ${est.length?'':'disabled'}>🚀 Virar post (${Math.min(est.length,10)})</button>
+    <button class="btn" style="padding:6px 12px;font-size:.82rem;background:linear-gradient(135deg,#f59e0b,#ec4899)" onclick="joyPostaPorMim()" ${est.length?'':'disabled'} title="Cada favorita vira um post, 1 por dia, com legenda e horário — o robô publica">✈️ Joy posta por mim (${Math.min(est.length,14)})</button>
     <button class="btn-claro" style="padding:6px 12px;font-size:.82rem" onclick="orgSalvarPasta()" title="Copia tudo organizado por dia numa pasta do computador — os originais ficam">📁 Salvar organizado numa pasta</button>
     <button class="btn-claro" style="padding:6px 12px;font-size:.82rem" onclick="orgListaApagar()">📋 Lista do que apagar</button>
     <button class="btn-claro" style="padding:6px 12px;font-size:.82rem" onclick="orgItens=[];orgDesenhar();document.getElementById('orgStatus').textContent=''">↺ Recomeçar</button>
@@ -4978,6 +4979,75 @@ function orgVirarPost(){
   fecharOrganizador();
   postarJa(tipo);
   setTimeout(()=>{ try{ enviarMidias({ files: sel.map(x=>x.f), value: '' }); }catch(e){} }, 900);
+}
+/* ✈️ Joy posta por mim (02/12): as ⭐ do Organizador viram posts, 1 por dia, com legenda e horário — e o robô publica sozinho */
+function joyLegendaFoto(c, titulo, tipo){
+  const nicho=nichoDaLegenda(c, titulo), rot=NICHOS_PREDEFINIDOS[nicho]||(SUGESTOES_NICHO[nicho]||{}).nome||'';
+  const emo=(rot.match(/^\S+/)||['✨'])[0], ctas=CTA_MAGICA[NICHO_CTA[nicho]||'conteudo'];
+  const base=titulo||'esse momento', assunto=/^[A-ZÀ-Ú][a-zà-ú]/.test(base)?base.charAt(0).toLowerCase()+base.slice(1):base, Assunto=base.charAt(0).toUpperCase()+base.slice(1);
+  const verbo=(tipo==='reel')?'Assiste até o final':'Olha só';
+  const m=embaralhar([
+    `${emo} ${Assunto}!\n\n${verbo} 👉 que momento especial. Quem aí também ama?\n\n${ctas[2]}`,
+    `Pequenos momentos, grandes memórias ${emo}\n\n${Assunto} entrou pra lista dos favoritos. ✨\n\n${ctas[0]}`,
+    `Hoje o dia foi de ${assunto} ${emo}\n\nTem coisa melhor do que viver momentos assim com quem a gente ama? 💜\n\nMe conta nos comentários 👇`,
+    `Para tudo! ${emo} ${Assunto} — eu precisava dividir isso com vocês.\n\nQuem vai na próxima? 🙋‍♀️👇`,
+    `Guardando esse momento pra sempre ${emo}\n\n${Assunto}. ${verbo} e me diz: qual foi o seu melhor momento da semana? 👇`
+  ])[0];
+  return m+'\n\n'+hashtagsMagicas(nicho, titulo, false);
+}
+function joyPostaPorMim(){
+  const sel=orgItens.filter(x=>x.estrela && !x.nuvem).slice(0,14);
+  if(!sel.length){ avisoTela('⭐ Marque com estrela as fotos/vídeos que você quer postar 💜'); return; }
+  const perfis=(dados.clientes||[]).filter(ehPerfilSocial); if(!perfis.length){ avisoTela('Cadastre um perfil primeiro, na aba Usuários. 💜'); return; }
+  const f=filtroAtivo(), amanha=isoSomaDias(hojeISO(),1);
+  let ov=document.getElementById('joyPostaTela'); if(!ov){ ov=document.createElement('div'); ov.id='joyPostaTela'; document.body.appendChild(ov); }
+  ov.style.cssText='position:fixed;inset:0;z-index:450;background:#0007;display:flex;align-items:center;justify-content:center;padding:14px';
+  ov.innerHTML=`<div style="background:#fff;border-radius:16px;max-width:460px;width:100%;max-height:92vh;overflow:auto;padding:18px">
+    <div style="text-align:center">${typeof joyCara==='function'?joyCara('coracao',64):'✈️'}</div>
+    <h3 style="margin:6px 0">✈️ Deixa comigo! Eu posto por você</h3>
+    <p style="font-size:.86rem;color:var(--muted);line-height:1.5;margin:0 0 8px">Vou colocar as <b>${sel.length}</b> favoritas no calendário, <b>uma por dia</b>, já com legenda, hashtags e horário — e o robô publica sozinho. Você não precisa aparecer nem escrever nada. 😉</p>
+    <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Em qual perfil?</label>
+    <select id="jpCli" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)">${perfis.map(c=>`<option value="${c.id}" ${f===c.id?'selected':''}>${escapar(c.nome)}</option>`).join('')}</select>
+    <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Sobre o quê? <span style="font-weight:400;color:var(--muted)">(ex.: viagem pro Arkansas)</span></label>
+    <input id="jpAssunto" maxlength="60" style="width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid var(--line)">
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <div style="flex:1"><label style="display:block;font-weight:600;font-size:.85rem">Começa em</label><input type="date" id="jpIni" value="${amanha}" style="width:100%;box-sizing:border-box;padding:8px;border-radius:10px;border:1px solid var(--line)"></div>
+      <div style="flex:1"><label style="display:block;font-weight:600;font-size:.85rem">Ritmo</label><select id="jpPasso" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="1">1 por dia</option><option value="2">dia sim, dia não</option><option value="3">a cada 3 dias</option></select></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:.86rem;margin-top:10px;cursor:pointer"><input type="checkbox" id="jpAuto" checked style="width:18px;height:18px"> 🤖 O robô publica sozinho (dá pra mudar qualquer post depois)</label>
+    <div id="jpSt" style="font-size:.85rem;margin-top:8px;color:#b45309"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn-claro" onclick="document.getElementById('joyPostaTela').remove()">Agora não</button><button class="btn" id="jpGo" style="flex:1" onclick="joyPostaCriar()">✈️ Pode postar!</button></div>
+  </div>`;
+}
+async function joyPostaCriar(){
+  const st=document.getElementById('jpSt'), bt=document.getElementById('jpGo');
+  const c=clientePorId(parseInt(document.getElementById('jpCli').value)); if(!c){ st.textContent='⚠️ Escolha um perfil.'; return; }
+  const ini=document.getElementById('jpIni').value, passo=parseInt(document.getElementById('jpPasso').value)||1;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(ini) || ini<hojeISO()){ st.textContent='⚠️ Escolha um dia de hoje em diante.'; return; }
+  const titulo=(document.getElementById('jpAssunto').value||'').trim().slice(0,60), auto=document.getElementById('jpAuto').checked;
+  const sel=orgItens.filter(x=>x.estrela && !x.nuvem).slice(0,14), redes=(c.redes||[]).map(r=>r.tipo);
+  bt.disabled=true; let feitos=0, falhas=0;
+  for(let i=0;i<sel.length;i++){
+    const it=sel[i]; st.style.color='var(--muted)'; st.textContent='⏳ Preparando '+(i+1)+' de '+sel.length+'… (vídeo pode levar 1 minutinho)';
+    try{
+      let arq=await paraJpeg(it.f);
+      if((arq.type||'').startsWith('video') && arq.size>LIMITE_MIDIA) arq=await comprimirVideo(arq, st);
+      if(arq.size>LIMITE_MIDIA) throw new Error('grande demais');
+      const url=await motorSubirArq(arq), video=(arq.type||'').startsWith('video'), tipo=video?'reel':'foto';
+      dados.posts.push({ id:novoId(), clienteId:c.id, redes:redes.slice(), legendas:{}, virarStory:false, data:isoSomaDias(ini,i*passo), hora:horarioMagico(tipo), tipo,
+        titulo:(titulo||'Post da Joy')+' '+(i+1)+'/'+sel.length, legenda:joyLegendaFoto(c, titulo, tipo), status:auto?'agendado':'aprovado', autoPublicar:auto,
+        midias:[{url, tipo:video?'video':'imagem', nome:arq.name||('joy-'+(i+1))}], obs:'✈️ Criado pela Joy (Organizador de fotos). Pode editar à vontade.' });
+      feitos++;
+    }catch(e){ falhas++; }
+  }
+  tocar();
+  const fim=isoSomaDias(ini,(sel.length-1)*passo);
+  document.getElementById('joyPostaTela').remove(); fecharOrganizador();
+  abrirModal(`<div style="text-align:center;margin-bottom:4px">${typeof joyCara==='function'?joyCara('estrelas',72):'🎉'}</div><h3>✈️ Prontinho!</h3>
+    <p style="font-size:.92rem;line-height:1.5">Coloquei <b>${feitos} post${feitos>1?'s':''}</b> no <b>${escapar(c.nome)}</b>, de <b>${dataBR(ini)}</b> a <b>${dataBR(fim)}</b>, cada um com legenda, hashtags e horário. ${auto?'🤖 O robô publica sozinho na hora certa.':'Eles ficaram como aprovados — ligue o 🤖 em cada um quando quiser.'}</p>
+    ${falhas?`<p style="font-size:.85rem;color:#b45309">⚠️ ${falhas} arquivo(s) não entraram (grande demais ou não abriram). Pode tentar de novo só com eles. 💜</p>`:''}
+    <p style="font-size:.84rem;color:var(--muted)">Quer trocar alguma legenda ou dia? É só abrir o post no calendário. 💜</p>
+    <div class="rodape"><button class="btn-claro" onclick="fecharModal()">Fechar</button><button class="btn" onclick="fecharModal();trocarAba('calendario')">📅 Ver no calendário</button></div>`);
 }
 function abrirDesafio21(){
   if(!dados.clientes || !dados.clientes.filter(c=>!c.arquivado).length){ abrirModal('<h3>Ops!</h3><p>Cadastre um perfil primeiro, na aba Usuários. 💜</p><div class="rodape"><button class="btn" onclick="fecharModal()">Ok</button></div>'); return; }
@@ -6886,6 +6956,7 @@ JOY_MAPA.push({k:['tirar pausas','tirar as pausas','cortar pausas','cortar silen
 JOY_MAPA.push({k:['organizar fotos','organizador','fotos repetidas','muitas fotos','galeria','fotos da viagem','apagar fotos','escolher fotos','melhores fotos'], ir:'organizador', bt:'📸 Abrir o Organizador', r:'📸 O Organizador fica na aba 🏠 Hoje, no quadro "➕ Postar agora" (botão azul "Organizar fotos da viagem / evento"). Você escolhe um monte de fotos e vídeos e eu separo por dia e por momento, junto as repetidas, marco as tremidas e escuras e você escolhe as ⭐ favoritas pra virar post. Suas fotos não saem do seu aparelho enquanto você não escolher. 💜'});
 BASE_CONHECIMENTO.push(...JOY_MAPA);
 BASE_CONHECIMENTO.push({k:['o que vc faz','o que voce faz','quem e voce','quem e vc','quem e a joy','seu nome','qual seu nome','voce e quem','como voce pode me ajudar','como vc pode me ajudar','pra que voce serve','o que voce sabe','joy'], ir:'tour', bt:'🧭 Fazer o tour', r:'Eu sou a Joy, a comissária do Postou! ✈️💜 Meu trabalho é deixar a sua viagem pelas redes tranquila: 1) te mostro onde fica cada coisa no app (pergunte "onde fica…" — ex.: "onde fica o motor?"); 2) te ajudo a postar e agendar; 3) dou dicas de marketing: o que postar, melhor horário, hashtags, quanto cobrar; 4) todo dia deixo um recadinho e o seu resumo no "Joy · Seu dia", na aba 🏠 Hoje. Quer que eu te mostre o app tela por tela?'});
+BASE_CONHECIMENTO.push({k:['posta pra mim','posta por mim','postar por mim','tenho vergonha','preguica de postar','nao gosto de aparecer','postar automatico','postar sozinho','fotos da viagem'], ir:'organizador', bt:'📸 Abrir o Organizador', r:'✈️ Deixa comigo! No 📸 Organizar fotos da viagem / evento (aba Hoje) você escolhe as fotos, marca as ⭐ favoritas e toca em "✈️ Joy posta por mim": eu coloco 1 por dia no calendário, com legenda, hashtags e horário, e o robô publica sozinho. Você não precisa aparecer nem escrever nada. 😉💜'});
 BASE_CONHECIMENTO.push({k:['achar clientes','cacar clientes','caca clientes','encontrar clientes','procurar clientes','leads','lead','clientes novos','novos clientes','pedindo indicacao','prospeccao','prospectar'], ir:'leads', bt:'🎯 Achar clientes', r:'🎯 Na aba "🎯 Achar clientes" você escolhe o seu nicho e a cidade, e eu monto as buscas prontas (Facebook, grupos, Google, Instagram) onde tem gente PEDINDO indicação do que você faz. Ainda te dou a mensagem pronta pra mandar e uma listinha pra acompanhar cada contato até virar cliente. 💜'});
 /* 💬 papo do dia a dia da Joy (ensinado 01/12) — fica no fim pra perguntas do app ganharem no empate */
 BASE_CONHECIMENTO.push(
