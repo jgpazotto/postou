@@ -7045,9 +7045,40 @@ function joyConsultaAgenda(q){
   document.getElementById('chatMsgs').appendChild(ir); ir.scrollIntoView();
   return true;
 }
+/* 💜 Joy com o cérebro da Claude (Edge Function "joy" no Supabase). Se a função não responder, volta pro jeito antigo. */
+window._joyHist = [];
+function joyMelhores(q){
+  const p = normalizarTexto(q); const lista = [];
+  BASE_CONHECIMENTO.forEach(item=>{ let pts=0; item.k.forEach(kw=>{ const nk=normalizarTexto(kw); if(temPalavra(p,nk)) pts += kw.split(' ').length; }); if(pts>0) lista.push({pts, r:item.r}); });
+  return lista.sort((a,b)=>b.pts-a.pts).slice(0,3);
+}
+function joyPensando(){ const d=document.createElement('div'); d.className='msg bot'; d.textContent='✈️ pensando…'; d.style.opacity='.6'; document.getElementById('chatMsgs').appendChild(d); d.scrollIntoView(); return d; }
+async function joyIA(q, info){
+  try{
+    const nome = ((typeof usuarioMeta!=='undefined' && usuarioMeta && usuarioMeta.nome) || (dados && dados.assinatura && dados.assinatura.nome) || '').split(' ')[0];
+    const pedido = sb.functions.invoke('joy', { body: { pergunta: q, info, nome, historico: window._joyHist.slice(-6) } });
+    const tempo = new Promise(r=>setTimeout(()=>r({error:'tempo'}), 20000));
+    const { data, error } = await Promise.race([pedido, tempo]);
+    if(error || !data || !data.resposta) return null;
+    return String(data.resposta);
+  }catch(e){ return null; }
+}
 function perguntar(q){
   msgEu(q);
-  setTimeout(()=>{ try{ if(joyConsultaAgenda(q)) return; const ag = joyEntendeAgenda(q); if(ag){ joyOferecerAgenda(ag); return; } }catch(e){} const r = responderChat(q); msgBot(r); if(/^Hmm, essa eu ainda/.test(r)){ joyMapaChips(); botaoFalarPessoa(); } else { const u=window._joyUltimo; if(u && u.ir) joyBotaoIr(u.ir, u.bt); } }, 350);
+  setTimeout(async ()=>{
+    try{ if(joyConsultaAgenda(q)) return; const ag = joyEntendeAgenda(q); if(ag){ joyOferecerAgenda(ag); return; } }catch(e){}
+    const r = responderChat(q); const u = window._joyUltimo; const naoSei = /^Hmm, essa eu ainda/.test(r);
+    const pensando = joyPensando();
+    const ia = await joyIA(q, joyMelhores(q).map(x=>x.r).join('\n---\n'));
+    pensando.remove();
+    if(ia){
+      msgBot(ia);
+      window._joyHist.push({r:'eu', t:q}, {r:'joy', t:ia}); window._joyHist = window._joyHist.slice(-10);
+      if(!naoSei && u && u.ir) joyBotaoIr(u.ir, u.bt);
+      return;
+    }
+    msgBot(r); if(naoSei){ joyMapaChips(); botaoFalarPessoa(); } else { if(u && u.ir) joyBotaoIr(u.ir, u.bt); }
+  }, 350);
 }
 function enviarChat(){
   const inp = document.getElementById('chatInput');
