@@ -510,6 +510,7 @@
     <button data-aba="vendas" onclick="trocarAba('vendas')">💵 Vendas</button>
     <button data-aba="caixa" onclick="trocarAba('caixa')">💰 Caixa</button>
     <button data-aba="vitrine" onclick="trocarAba('vitrine')">🛍️ Vitrine</button>
+    <button data-aba="leads" onclick="trocarAba('leads')">🎯 Achar clientes</button>
     <button data-aba="ajuda" onclick="trocarAba('ajuda')">❓ Ajuda</button>
     <button data-aba="contatos" onclick="trocarAba('contatos')" style="display:none">📇 Contatos</button>
     <button data-aba="equipe" onclick="trocarAba('equipe')" style="display:none">🏢 Equipe</button>
@@ -673,6 +674,11 @@
     <div id="vitrineDona"></div>
     <div class="cartao" id="vitrineMeu" style="margin-bottom:14px"></div>
     <div id="vitrineLista"><div class="vazio">Abrindo a vitrine…</div></div>
+  </section>
+  <section id="aba-leads" style="display:none">
+    <div class="secao-topo"><h2>🎯 Achar clientes</h2></div>
+    <p style="font-size:.85rem;color:var(--muted);margin-top:-8px;margin-bottom:12px">Todo dia tem gente pedindo indicação do que você faz. O Postou monta as buscas certas pro seu nicho e cidade, te dá a mensagem pronta e guarda a sua listinha. 💜</p>
+    <div id="leadsConteudo"></div>
   </section>
   <section id="aba-ajuda" style="display:none">
     <div class="secao-topo"><h2>Como usar o Postou — passo a passo</h2></div>
@@ -1135,7 +1141,7 @@ function aplicarPlano(){
   const ocultas = (dados.assinatura&&dados.assinatura.abasOcultas)||[];
   ['robo','calendario','tarefas','ideias','quadro','caixa','ajuda'].forEach(a=>{ const b=document.querySelector('nav button[data-aba="'+a+'"]'); if(b) b.style.display = ocultas.includes(a) ? 'none' : ''; });
   aplicarTamanhoBotoes();
-  ['vendas','contatos'].forEach(a=>{ if(ocultas.includes(a)){ const b=document.querySelector('nav button[data-aba="'+a+'"]'); if(b) b.style.display='none'; } });
+  ['vendas','contatos','leads'].forEach(a=>{ if(ocultas.includes(a)){ const b=document.querySelector('nav button[data-aba="'+a+'"]'); if(b) b.style.display='none'; } });
   if(ocultas.includes(abaAtual)) trocarAba('hoje');
 }
 function podeEquipe(){
@@ -1780,7 +1786,7 @@ function tocar(){ render(); agendarSalvar(); }
 function trocarAba(aba){
   abaAtual = aba;
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('ativo', b.dataset.aba===aba));
-  ['hoje','clientes','robo','calendario','tarefas','ideias','quadro','vendas','caixa','ajuda','dono','equipe','contatos','vitrine'].forEach(a=>{
+  ['hoje','clientes','robo','calendario','tarefas','ideias','quadro','vendas','caixa','ajuda','dono','equipe','contatos','vitrine','leads'].forEach(a=>{
     const el=document.getElementById('aba-'+a); if(el) el.style.display = a===aba?'':'none';
   });
   render();
@@ -1789,6 +1795,115 @@ function trocarAba(aba){
   if(aba==='equipe'){ carregarEquipe(); carregarSalas(); }
   if(aba==='contatos') carregarContatos();
   if(aba==='vitrine') carregarVitrine();
+  if(aba==='leads') renderLeads();
+}
+
+/* 🎯 Achar clientes (02/12) — buscas prontas por nicho + mensagens + listinha de leads. Quem clica é a própria pessoa (conta dela segura). */
+const LEAD_NICHOS = [
+  {id:'diarista', n:'🧹 Diarista / limpeza', s:'diarista', en:'house cleaner', tags:['diarista','faxina','housecleaning'], b2b:false},
+  {id:'unhas', n:'💅 Unhas / manicure', s:'manicure', en:'nail tech', tags:['manicure','unhas','nails'], b2b:false},
+  {id:'cabelo', n:'💇‍♀️ Cabelo / salão', s:'cabeleireira', en:'hairstylist', tags:['cabeleireira','salao','hairstylist'], b2b:false},
+  {id:'cilios', n:'👁️ Cílios e sobrancelha', s:'cílios', en:'lash extensions', tags:['cilios','sobrancelha','lashes'], b2b:false},
+  {id:'estetica', n:'💆 Estética / massagem', s:'esteticista', en:'esthetician', tags:['estetica','massagem','esthetician'], b2b:false},
+  {id:'doces', n:'🎂 Bolos e doces', s:'bolo de aniversário', en:'custom cakes', tags:['bolos','docinhos','cakes'], b2b:false},
+  {id:'comida', n:'🍱 Marmita / comida caseira', s:'comida brasileira', en:'brazilian food', tags:['marmita','comidacaseira','brazilianfood'], b2b:false},
+  {id:'baba', n:'👶 Babá / cuidadora', s:'babá', en:'babysitter', tags:['baba','cuidadora','babysitter'], b2b:false},
+  {id:'foto', n:'📸 Fotografia', s:'fotógrafa', en:'photographer', tags:['fotografa','ensaio','photographer'], b2b:false},
+  {id:'imoveis', n:'🏠 Imóveis / corretora', s:'corretora de imóveis', en:'realtor', tags:['corretora','imoveis','realtor'], b2b:false},
+  {id:'carros', n:'🚗 Carros (aluguel/venda)', s:'aluguel de carro', en:'car rental', tags:['alugueldecarro','carros','carrental'], b2b:false},
+  {id:'social', n:'📱 Social media', s:'social media', en:'social media manager', tags:['socialmedia','marketingdigital','empreendedora'], b2b:true, alvo:['salão de beleza','restaurante','loja de roupas','clínica de estética','pet shop','padaria'], alvoEn:['hair salon','restaurant','boutique','med spa','pet grooming','bakery']},
+  {id:'outro', n:'✨ Outro (escreva o seu)', s:'', en:'', tags:[], b2b:false}
+];
+function leadNicho(){ return LEAD_NICHOS.find(x=>x.id===((document.getElementById('leadNicho')||{}).value))||LEAD_NICHOS[0]; }
+function leadTag(t){ return String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,''); }
+function leadLink(url, txt, dica){ return `<a href="${url}" target="_blank" rel="noopener" style="display:block;padding:10px 12px;margin:6px 0;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);background:#fff"><b>${txt}</b>${dica?`<br><span style="font-size:.76rem;color:var(--muted)">${dica}</span>`:''}</a>`; }
+function leadMsgs(servico, cidade, en){
+  const c = cidade||'(sua cidade)';
+  if(en) return [
+    ['Answering someone who asked for a recommendation', `Hi {name}! I saw you're looking for a ${servico} in ${c} 😊 That's exactly what I do! I'd love to help — can I send you my availability and prices?`],
+    ['Warm first message', `Hi {name}! I'm a ${servico} here in ${c} and I love what you share. If you ever need help, I'd be happy to chat — no pressure at all 💜`]
+  ];
+  return [
+    ['Respondendo quem pediu indicação', `Oi, {nome}! Vi que você está procurando ${servico} em ${c} 😊 É exatamente o que eu faço! Posso te mandar meus horários e valores?`],
+    ['Primeira mensagem (sem pedido)', `Oi, {nome}! Tudo bem? Sou ${servico} aqui em ${c} e adorei o seu perfil. Se um dia precisar, vou amar te atender — sem compromisso 💜`],
+    ['Lembrete depois de 3 dias', `Oi, {nome}! Passando só pra saber se ainda precisa de ${servico} 😊 Essa semana ainda tenho horário!`]
+  ];
+}
+function renderLeads(){
+  const box=document.getElementById('leadsConteudo'); if(!box) return;
+  const L=dados.leadsCfg||{};
+  box.innerHTML = `
+  <div class="cartao" style="margin-bottom:14px">
+    <h3 style="margin:0 0 6px">1️⃣ O que você vende e onde?</h3>
+    <label>Seu nicho</label>
+    <select id="leadNicho" onchange="leadOutro()">${LEAD_NICHOS.map(x=>`<option value="${x.id}" ${L.nicho===x.id?'selected':''}>${x.n}</option>`).join('')}</select>
+    <div id="leadOutroBox" style="display:${L.nicho==='outro'?'':'none'}"><label>Qual o seu serviço/produto? (ex.: personal trainer)</label><input id="leadOutroTxt" maxlength="60" value="${escapar(L.outro||'')}"></div>
+    <label>Cidade (ou região)</label><input id="leadCidade" maxlength="60" placeholder="ex.: Austin, Orlando, Campinas" value="${escapar(L.cidade||'')}">
+    <label>Seus clientes falam</label>
+    <select id="leadIdioma"><option value="pt" ${L.idioma!=='en'?'selected':''}>Português</option><option value="en" ${L.idioma==='en'?'selected':''}>Inglês</option></select>
+    <button class="btn" style="margin-top:12px;width:100%" onclick="montarBuscasLeads()">🔎 Montar minhas buscas</button>
+  </div>
+  <div id="leadsBuscas"></div>
+  <div class="cartao" style="margin-bottom:14px">
+    <h3 style="margin:0 0 6px">3️⃣ Minha listinha de clientes em potencial</h3>
+    <p style="font-size:.8rem;color:var(--muted);margin:0 0 8px">Achou alguém? Anota aqui pra não esquecer de chamar e de dar retorno. 💜</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+      <input id="leadNome" maxlength="60" placeholder="Nome ou @">
+      <input id="leadOnde" maxlength="80" placeholder="Onde achou / link">
+    </div>
+    <input id="leadObs" maxlength="140" placeholder="Observação (ex.: quer faxina toda sexta)" style="margin-top:6px">
+    <button class="btn-claro" style="margin-top:8px" onclick="addLead()">➕ Anotar</button>
+    <div id="leadsLista" style="margin-top:10px"></div>
+  </div>`;
+  if(L.cidade) montarBuscasLeads(true);
+  renderListaLeads();
+}
+function leadOutro(){ const b=document.getElementById('leadOutroBox'); if(b) b.style.display = document.getElementById('leadNicho').value==='outro'?'':'none'; }
+function montarBuscasLeads(semSalvar){
+  const ni=leadNicho(); const cidade=(document.getElementById('leadCidade').value||'').trim(); const en=document.getElementById('leadIdioma').value==='en';
+  const outro=(document.getElementById('leadOutroTxt')||{}).value||'';
+  const servico = ni.id==='outro' ? outro.trim() : (en ? ni.en : ni.s);
+  const out=document.getElementById('leadsBuscas');
+  if(!servico || !cidade){ out.innerHTML='<div class="cartao" style="margin-bottom:14px;color:var(--muted)">Escreve o seu serviço e a cidade que eu monto as buscas 💜</div>'; return; }
+  if(!semSalvar){ dados.leadsCfg={nicho:ni.id, outro:outro.slice(0,60), cidade:cidade.slice(0,60), idioma:en?'en':'pt'}; agendarSalvar(); }
+  const e=encodeURIComponent, cTag=leadTag(cidade);
+  const pedido = en ? `recommend ${servico} ${cidade}` : `alguém indica ${servico} ${cidade}`;
+  const tags = (ni.tags.length?ni.tags:[leadTag(servico)]).slice(0,2).map(t=>t+cTag);
+  let h = `<div class="cartao" style="margin-bottom:14px"><h3 style="margin:0 0 4px">2️⃣ Onde estão as pessoas pedindo ${escapar(servico)}</h3>
+    <p style="font-size:.8rem;color:var(--muted);margin:0 0 6px">Toque em cada busca. Abre no seu app/navegador, com a sua conta. Procure posts recentes de quem está <b>pedindo indicação</b>. 🎯</p>`;
+  h += leadLink('https://www.facebook.com/search/posts/?q='+e(pedido), '📘 Facebook — posts "'+escapar(pedido)+'"', 'O melhor lugar: grupos de bairro e de brasileiros pedindo indicação.');
+  h += leadLink('https://www.facebook.com/search/groups/?q='+e((en?'':'brasileiros em ')+cidade), '👥 Facebook — grupos '+(en?'de ':'de brasileiros em ')+escapar(cidade), 'Entre nos grupos (leia as regras!) e ative as notificações de "indica".');
+  h += leadLink('https://www.google.com/search?tbs=qdr:m&q='+e(`site:facebook.com "${en?'recommend':'indica'}" "${servico}" ${cidade}`), '🔍 Google — pedidos do último mês', 'Posts públicos dos últimos 30 dias.');
+  h += leadLink('https://www.instagram.com/explore/search/keyword/?q='+e(servico+' '+cidade), '📸 Instagram — "'+escapar(servico+' '+cidade)+'"', 'Veja quem comenta nos perfis do seu nicho: são clientes procurando.');
+  tags.forEach(t=>{ h += leadLink('https://www.instagram.com/explore/tags/'+e(t)+'/', '#️⃣ Instagram — #'+escapar(t), ''); });
+  h += leadLink('https://www.reddit.com/search/?q='+e((en?'recommend ':'')+servico+' '+cidade), '💬 Reddit — '+escapar(servico+' '+cidade), en?'Local subreddits are full of "can anyone recommend…".':'Mais forte nos EUA (em inglês).');
+  if(ni.b2b){ const alvos = en?ni.alvoEn:ni.alvo; h += '<p style="font-size:.82rem;margin:10px 0 2px"><b>🏪 Negócios que precisam de você</b> (abre no Google Maps — veja quem tem Instagram parado):</p>'; alvos.forEach(a=>{ h += leadLink('https://www.google.com/maps/search/'+e(a+' '+cidade), '📍 '+escapar(a)+' em '+escapar(cidade), ''); }); }
+  h += `<p style="font-size:.78rem;color:var(--muted);margin:8px 0 0">⚠️ Dica de segurança: mande poucas mensagens por dia (até ~20) e sempre personalizadas — assim a sua conta não é bloqueada por spam.</p></div>`;
+  h += `<div class="cartao" style="margin-bottom:14px"><h3 style="margin:0 0 6px">💬 Mensagens prontas</h3><p style="font-size:.8rem;color:var(--muted);margin:0 0 6px">Troque o {${en?'name':'nome'}} pelo nome da pessoa e mande. 💜</p>` +
+    leadMsgs(servico, cidade, en).map((m,i)=>`<div style="margin:8px 0"><b style="font-size:.82rem">${escapar(m[0])}</b><textarea id="leadMsg${i}" rows="3" style="margin-top:4px">${escapar(m[1])}</textarea><button class="btn-claro" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('leadMsg${i}').value);this.textContent='✔ Copiado!'">📋 Copiar</button></div>`).join('') + `</div>`;
+  out.innerHTML = h;
+}
+const LEAD_ST = [['novo','🆕 Novo'],['chamei','💬 Chamei'],['respondeu','🙋 Respondeu'],['cliente','🎉 Virou cliente'],['nao','🙅 Não rolou']];
+function addLead(){
+  const nome=(document.getElementById('leadNome').value||'').trim(); if(!nome){ document.getElementById('leadNome').focus(); return; }
+  dados.leads=(dados.leads||[]).slice(-299);
+  dados.leads.push({id:Date.now().toString(36), nome:nome.slice(0,60), onde:(document.getElementById('leadOnde').value||'').trim().slice(0,200), obs:(document.getElementById('leadObs').value||'').trim().slice(0,140), st:'novo', em:new Date().toISOString().slice(0,10)});
+  ['leadNome','leadOnde','leadObs'].forEach(id=>document.getElementById(id).value='');
+  agendarSalvar(); renderListaLeads();
+}
+function stLead(id, st){ const l=(dados.leads||[]).find(x=>x.id===id); if(!l) return; l.st=st; l.quando=new Date().toISOString().slice(0,10); agendarSalvar(); renderListaLeads(); }
+function renderListaLeads(){
+  const box=document.getElementById('leadsLista'); if(!box) return;
+  const ls=(dados.leads||[]).slice().reverse();
+  if(!ls.length){ box.innerHTML='<div class="vazio" style="font-size:.85rem">Nenhum ainda. Bora caçar o primeiro! 🎯</div>'; return; }
+  const cont = LEAD_ST.map(([k,l])=>{ const n=ls.filter(x=>x.st===k).length; return n?`${l}: <b>${n}</b>`:''; }).filter(Boolean).join(' · ');
+  box.innerHTML = `<div style="font-size:.8rem;margin-bottom:8px">${cont}</div>` + ls.map(l=>{
+    const link = /^https?:\/\//i.test(l.onde) ? `<a href="${escapar(l.onde)}" target="_blank" rel="noopener">abrir</a>` : escapar(l.onde||'');
+    return `<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;background:#fff;${l.st==='nao'?'opacity:.55':''}">
+      <b>${escapar(l.nome)}</b> <span style="font-size:.74rem;color:var(--muted)">${escapar(l.em||'')}</span>${l.onde?`<br><span style="font-size:.78rem">${link}</span>`:''}${l.obs?`<br><span style="font-size:.78rem;color:var(--muted)">${escapar(l.obs)}</span>`:''}
+      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${LEAD_ST.map(([k,lb])=>`<button onclick="stLead('${l.id}','${k}')" style="border:1px solid ${l.st===k?'transparent':'var(--line)'};background:${l.st===k?'linear-gradient(135deg,var(--g1),var(--g2))':'#fff'};color:${l.st===k?'#fff':'var(--ink)'};border-radius:999px;padding:3px 9px;font-size:.72rem;cursor:pointer">${lb}</button>`).join('')}</div>
+      ${l.st==='cliente'?'<div style="font-size:.76rem;margin-top:4px">🎉 Parabéns! Cadastre na aba 👥 e lance a venda no 💰 Caixa.</div>':''}
+    </div>`; }).join('');
 }
 
 /* 🛍️ Vitrine das Empreendedoras — cada cartão só aparece depois que a Joice aprova */
@@ -4363,7 +4478,7 @@ function abrirConfig(){
     <label>🎛 Botões que aparecem pra você</label>
     <p style="font-size:.78rem;color:var(--muted);margin:2px 0 6px">Desmarque os que você não usa pra deixar o menu mais limpo. 💜</p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px">
-      ${[['robo','🤖 Robô'],['calendario','📅 Calendário'],['tarefas','✅ Tarefas'],['ideias','💡 Ideias'],['quadro','🗂 Status'],['vendas','💵 Vendas'],['caixa','💰 Caixa'],['contatos','📇 Contatos'],['ajuda','❓ Ajuda']].map(([k,lbl])=>`<label style="display:flex;align-items:center;gap:6px;font-size:.85rem;cursor:pointer;margin:0"><input type="checkbox" id="abaChk_${k}" ${((dados.assinatura&&dados.assinatura.abasOcultas)||[]).includes(k)?'':'checked'} style="width:16px;height:16px">${lbl}</label>`).join('')}
+      ${[['robo','🤖 Robô'],['calendario','📅 Calendário'],['tarefas','✅ Tarefas'],['ideias','💡 Ideias'],['quadro','🗂 Status'],['vendas','💵 Vendas'],['caixa','💰 Caixa'],['leads','🎯 Achar clientes'],['contatos','📇 Contatos'],['ajuda','❓ Ajuda']].map(([k,lbl])=>`<label style="display:flex;align-items:center;gap:6px;font-size:.85rem;cursor:pointer;margin:0"><input type="checkbox" id="abaChk_${k}" ${((dados.assinatura&&dados.assinatura.abasOcultas)||[]).includes(k)?'':'checked'} style="width:16px;height:16px">${lbl}</label>`).join('')}
     </div>
     <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
     <label>➕ Botões de cadastro (aba 👥 Usuários)</label>
@@ -4393,7 +4508,7 @@ async function salvarConfig(){
   dados.assinatura.nome=nome; dados.assinatura.zap=zap;
   const _cd=(document.getElementById('cfgNivDia')||{}).value||'', _cm=(document.getElementById('cfgNivMes')||{}).value||'';
   const niver=(_cd&&_cm)?(_cm+'-'+_cd):''; dados.assinatura.niver=niver;
-  const opcionais=['robo','calendario','tarefas','ideias','quadro','vendas','caixa','contatos','ajuda'];
+  const opcionais=['robo','calendario','tarefas','ideias','quadro','vendas','caixa','leads','contatos','ajuda'];
   const tamEl=document.querySelector('input[name="cfgTam"]:checked'); if(tamEl){ dados.assinatura.tamBotoes=tamEl.value; aplicarTamanhoBotoes(); }
   dados.assinatura.abasOcultas=opcionais.filter(k=>{ const el=document.getElementById('abaChk_'+k); return el && !el.checked; });
   const botoesCad=['usuario','servico','cliente'];
@@ -6740,7 +6855,7 @@ BASE_CONHECIMENTO.push(...[
 /* ✈️ Joy guia: onde fica cada coisa + botão "me leva lá" */
 const JOY_ACOES = {
   hoje:()=>trocarAba('hoje'), calendario:()=>trocarAba('calendario'), ideias:()=>trocarAba('ideias'), caixa:()=>trocarAba('caixa'),
-  vitrine:()=>trocarAba('vitrine'), usuarios:()=>trocarAba('clientes'), robo:()=>trocarAba('robo'), tarefas:()=>trocarAba('tarefas'),
+  vitrine:()=>trocarAba('vitrine'), leads:()=>trocarAba('leads'), usuarios:()=>trocarAba('clientes'), robo:()=>trocarAba('robo'), tarefas:()=>trocarAba('tarefas'),
   status:()=>trocarAba('quadro'), vendas:()=>trocarAba('vendas'), ajuda:()=>trocarAba('ajuda'), equipe:()=>trocarAba('equipe'),
   motor:()=>abrirMotor(), desafio:()=>abrirDesafio21(), organizador:()=>abrirOrganizador(), nicho:()=>{trocarAba('ideias'); abrirSugestoes();}, tendencias:()=>{trocarAba('ideias'); abrirTendencias();},
   respostas:()=>abrirRespostas(), naosegue:()=>abrirNaoSegue(), indicar:()=>abrirIndicar(), conta:()=>abrirConfig(), tour:()=>iniciarTour(),
@@ -6770,6 +6885,7 @@ JOY_MAPA.push({k:['tirar pausas','tirar as pausas','cortar pausas','cortar silen
 JOY_MAPA.push({k:['organizar fotos','organizador','fotos repetidas','muitas fotos','galeria','fotos da viagem','apagar fotos','escolher fotos','melhores fotos'], ir:'organizador', bt:'📸 Abrir o Organizador', r:'📸 O Organizador fica na aba 🏠 Hoje, no quadro "➕ Postar agora" (botão azul "Organizar fotos da viagem / evento"). Você escolhe um monte de fotos e vídeos e eu separo por dia e por momento, junto as repetidas, marco as tremidas e escuras e você escolhe as ⭐ favoritas pra virar post. Suas fotos não saem do seu aparelho enquanto você não escolher. 💜'});
 BASE_CONHECIMENTO.push(...JOY_MAPA);
 BASE_CONHECIMENTO.push({k:['o que vc faz','o que voce faz','quem e voce','quem e vc','quem e a joy','seu nome','qual seu nome','voce e quem','como voce pode me ajudar','como vc pode me ajudar','pra que voce serve','o que voce sabe','joy'], ir:'tour', bt:'🧭 Fazer o tour', r:'Eu sou a Joy, a comissária do Postou! ✈️💜 Meu trabalho é deixar a sua viagem pelas redes tranquila: 1) te mostro onde fica cada coisa no app (pergunte "onde fica…" — ex.: "onde fica o motor?"); 2) te ajudo a postar e agendar; 3) dou dicas de marketing: o que postar, melhor horário, hashtags, quanto cobrar; 4) todo dia deixo um recadinho e o seu resumo no "Joy · Seu dia", na aba 🏠 Hoje. Quer que eu te mostre o app tela por tela?'});
+BASE_CONHECIMENTO.push({k:['achar clientes','cacar clientes','caca clientes','encontrar clientes','procurar clientes','leads','lead','clientes novos','novos clientes','pedindo indicacao','prospeccao','prospectar'], ir:'leads', bt:'🎯 Achar clientes', r:'🎯 Na aba "🎯 Achar clientes" você escolhe o seu nicho e a cidade, e eu monto as buscas prontas (Facebook, grupos, Google, Instagram) onde tem gente PEDINDO indicação do que você faz. Ainda te dou a mensagem pronta pra mandar e uma listinha pra acompanhar cada contato até virar cliente. 💜'});
 /* 💬 papo do dia a dia da Joy (ensinado 01/12) — fica no fim pra perguntas do app ganharem no empate */
 BASE_CONHECIMENTO.push(
  {k:['oi','ola','oie','oii','oiii','hello','hi','hey','e ai','eai','opa'], r:'Oi, oi! 👋💜 Que bom te ver a bordo! Eu sou a Joy, a comissária do Postou. Quer ajuda pra postar, organizar a semana ou uma ideia do que postar hoje?'},
