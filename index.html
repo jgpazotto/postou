@@ -5196,7 +5196,11 @@ function joyPostaPorMim(){
     <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Em qual perfil?</label>
     <select id="jpCli" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)">${perfis.map(c=>`<option value="${c.id}" ${f===c.id?'selected':''}>${escapar(c.nome)}</option>`).join('')}</select>
     <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Como postar?</label>
-    <select id="jpModo" onchange="document.getElementById('jpPassoBox').style.display=this.value==='story'?'none':''" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="story">📱 Stories — todas no mesmo dia, uma por hora</option><option value="feed">📸 Feed — uma por dia, com legenda</option></select>
+    <select id="jpModo" onchange="document.getElementById('jpPassoBox').style.display=this.value==='story'?'none':'';document.getElementById('jpTextoBox').style.display=this.value==='story'?'':'none'" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="story">📱 Stories — todas no mesmo dia, uma por hora</option><option value="feed">📸 Feed — uma por dia, com legenda</option></select>
+    <div id="jpTextoBox"><label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">✍️ Texto bonito nos stories</label>
+    <select id="jpTexto" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="dia">📅 Dia 1, Dia 2… + o assunto</option><option value="assunto">✨ Só o assunto, no 1º story</option><option value="nada">🚫 Sem texto</option></select>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><button type="button" class="btn-claro" style="padding:5px 10px;font-size:.8rem" onclick="jpPrevia()">👀 Ver como fica</button><span style="font-size:.76rem;color:var(--muted)">Foto inteira na tela toda, sem cortar ninguém.</span></div>
+    <img id="jpPrev" alt="" style="display:none;width:130px;border-radius:12px;margin-top:8px;box-shadow:0 4px 14px #0003"></div>
     <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Sobre o quê? <span style="font-weight:400;color:var(--muted)">(ex.: viagem pro Arkansas)</span></label>
     <input id="jpAssunto" maxlength="60" style="width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid var(--line)">
     <div style="display:flex;gap:8px;margin-top:8px">
@@ -5208,6 +5212,58 @@ function joyPostaPorMim(){
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn-claro" onclick="document.getElementById('joyPostaTela').remove()">Agora não</button><button class="btn" id="jpGo" style="flex:1" onclick="joyPostaCriar()">✈️ Pode postar!</button></div>
   </div>`;
 }
+/* 📱 Arte de story (1080×1920): foto inteira, fundo dela mesma desfocado, texto elegante embaixo */
+function joyDiaLocal(d){ d=d instanceof Date?d:new Date(d||Date.now()); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function joyTextoStory(modo, sel, i, titulo){
+  if(modo==='dia'){ const dias=[...new Set(sel.map(x=>joyDiaLocal(x.quando)))].sort(); return {main:'Dia '+(dias.indexOf(joyDiaLocal(sel[i].quando))+1), sub:titulo||''}; }
+  if(modo==='assunto') return (i===0 && titulo) ? {main:titulo, sub:''} : null;
+  return null;
+}
+async function storyArte(f, t){
+  const url=URL.createObjectURL(f);
+  try{
+    const img=await new Promise((ok,nao)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=nao; im.src=url; });
+    const W=1080, H=1920, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const cx=cv.getContext('2d');
+    const iw=img.naturalWidth||1, ih=img.naturalHeight||1, r=iw/ih, alvo=W/H;
+    cx.imageSmoothingEnabled=true; cx.imageSmoothingQuality='high';
+    if(Math.abs(r-alvo)/alvo<0.12){ const k=Math.max(W/iw,H/ih); cx.drawImage(img,(W-iw*k)/2,(H-ih*k)/2,iw*k,ih*k); }
+    else{
+      const pq=document.createElement('canvas'); pq.width=27; pq.height=48; const px=pq.getContext('2d'); const k=Math.max(27/iw,48/ih);
+      px.drawImage(img,(27-iw*k)/2,(48-ih*k)/2,iw*k,ih*k); cx.drawImage(pq,0,0,W,H);
+      cx.fillStyle='rgba(0,0,0,.16)'; cx.fillRect(0,0,W,H);
+      const k2=Math.min(W/iw,(H*0.80)/ih), w=iw*k2, h=ih*k2, x=(W-w)/2, y=Math.max(0,(H-h)/2-(t&&t.main?90:0));
+      cx.save(); cx.shadowColor='rgba(0,0,0,.32)'; cx.shadowBlur=44; cx.shadowOffsetY=14; cx.drawImage(img,x,y,w,h); cx.restore();
+    }
+    if(t && t.main){
+      const g=cx.createLinearGradient(0,H-760,0,H); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.50)'); cx.fillStyle=g; cx.fillRect(0,H-760,W,760);
+      cx.textAlign='center'; cx.textBaseline='alphabetic'; cx.fillStyle='#fff';
+      cx.shadowColor='rgba(0,0,0,.35)'; cx.shadowBlur=18; cx.shadowOffsetY=3;
+      let fs=96; const serif='Georgia, "Times New Roman", serif';
+      do{ cx.font='600 '+fs+'px '+serif; fs-=4; } while(cx.measureText(t.main).width>W-180 && fs>44);
+      const temSub=!!(t.sub&&String(t.sub).trim()), yMain=H-(temSub?500:430);
+      cx.fillText(t.main, W/2, yMain);
+      if(temSub){
+        cx.shadowBlur=0; cx.fillStyle='rgba(255,255,255,.75)'; cx.fillRect(W/2-45, yMain+38, 90, 3);
+        cx.shadowBlur=14; cx.fillStyle='#fff';
+        const sub=String(t.sub).trim().toUpperCase(); let fs2=38; const sans='"Helvetica Neue", Helvetica, Arial, sans-serif';
+        try{ cx.letterSpacing='5px'; }catch(e){}
+        do{ cx.font='500 '+fs2+'px '+sans; fs2-=2; } while(cx.measureText(sub).width>W-160 && fs2>22);
+        cx.fillText(sub, W/2, yMain+112);
+        try{ cx.letterSpacing='0px'; }catch(e){}
+      }
+    }
+    const b=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',0.9));
+    return b ? new File([b], (f.name||'story').replace(/\.[^.]+$/,'')+'-story.jpg', {type:'image/jpeg'}) : f;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function jpPrevia(){
+  const im=document.getElementById('jpPrev'); if(!im) return;
+  const sel=orgItens.filter(x=>x.estrela && !x.nuvem).slice(0,14), i=sel.findIndex(x=>!((x.f.type||'').startsWith('video')));
+  if(i<0){ avisoTela('A prévia é das fotos — os vídeos vão do jeitinho que estão. 💜'); return; }
+  try{ const t=joyTextoStory(document.getElementById('jpTexto').value, sel, i, (document.getElementById('jpAssunto').value||'').trim().slice(0,60));
+    const arte=await storyArte(await paraJpeg(sel[i].f), t); if(im.src) URL.revokeObjectURL(im.src); im.src=URL.createObjectURL(arte); im.style.display='block'; }
+  catch(e){ avisoTela('Não consegui montar a prévia dessa foto. 😕'); }
+}
 async function joyPostaCriar(){
   const st=document.getElementById('jpSt'), bt=document.getElementById('jpGo');
   const c=clientePorId(parseInt(document.getElementById('jpCli').value)); if(!c){ st.textContent='⚠️ Escolha um perfil.'; return; }
@@ -5216,11 +5272,13 @@ async function joyPostaCriar(){
   const titulo=(document.getElementById('jpAssunto').value||'').trim().slice(0,60), auto=document.getElementById('jpAuto').checked, story=document.getElementById('jpModo').value==='story';
   const quando=i=>{ if(!story) return { data:isoSomaDias(ini,i*passo), hora:null }; const h0=(ini===hojeISO()?Math.max(9,new Date().getHours()+1):9)+i; const dia=Math.floor((h0-9)/13), h=9+((h0-9)%13); return { data:isoSomaDias(ini,dia), hora:String(h).padStart(2,'0')+':00' }; };
   const sel=orgItens.filter(x=>x.estrela && !x.nuvem).slice(0,14), redes=(c.redes||[]).map(r=>r.tipo);
+  const modoTxt=story?((document.getElementById('jpTexto')||{}).value||'nada'):'nada';
   bt.disabled=true; let feitos=0, falhas=0;
   for(let i=0;i<sel.length;i++){
     const it=sel[i]; st.style.color='var(--muted)'; st.textContent='⏳ Preparando '+(i+1)+' de '+sel.length+'… (vídeo pode levar 1 minutinho)';
     try{
       let arq=await paraJpeg(it.f);
+      if(story && !(arq.type||'').startsWith('video')){ try{ arq=await storyArte(arq, joyTextoStory(modoTxt, sel, i, titulo)); }catch(e){} }
       if((arq.type||'').startsWith('video') && arq.size>LIMITE_MIDIA) arq=await comprimirVideo(arq, st);
       if(arq.size>LIMITE_MIDIA) throw new Error('grande demais');
       const url=await motorSubirArq(arq), video=(arq.type||'').startsWith('video'), tipo=story?'story':(video?'reel':'foto'), q=quando(i);
@@ -7066,6 +7124,7 @@ function importar(input){
 
 /* ---------- ASSISTENTE (chat de ajuda) ---------- */
 const BASE_CONHECIMENTO = [
+  {k:['texto no story','texto nos stories','dia 1 da viagem','dia da viagem','story bonito','story tela cheia','foto cortada no story','moldura no story'], r:'✍️ No 📸 Organizador de fotos, marque as ⭐ favoritas → "✈️ Joy posta por mim" → escolha 📱 Stories. Em "✍️ Texto bonito nos stories" eu coloco "Dia 1, Dia 2…" com o assunto embaixo (ou só o assunto no 1º). Cada foto vira story na tela toda, inteira e sem cortar ninguém — o fundo é a própria foto desfocadinha. Clica em "👀 Ver como fica" antes! 💜'},
   {k:['sincronizar agenda','sincronizar minha agenda','trazer agenda','trazer da minha agenda','importar agenda','importar contatos','google agenda','agenda do google','agenda do iphone','aniversario das amigas','aniversarios dos contatos','puxar aniversarios'], r:'📥 Vai no 📅 Calendário → "📥 Trazer da minha agenda". Lá eu explico como baixar o arquivo dos seus Contatos (aniversários + WhatsApp) e da sua Agenda (viagens, férias, compromissos), do Google ou do iPhone. Eu leio aqui no seu aparelho, te mostro o que achei e só trago o que você confirmar — sem duplicar. Depois eu te lembro no "Seu dia" e deixo o parabéns prontinho! 🎂💜'},
   {k:['aniversario de cliente','niver de cliente','parabens pra cliente','lembrar aniversario','lembrete de aniversario','avisos da joy','lead parado','contato parado','compromisso de amanha'], r:'🔔 Eu te aviso tudo no "Joy · Seu dia" (aba 🏠 Hoje): 🎂 aniversário de cliente com a mensagem de parabéns prontinha (abre direto no WhatsApp se ela tiver o número cadastrado), 🎈 quem faz aniversário amanhã, 📅 os compromissos de amanhã e 🎯 os contatos do "Achar clientes" parados há 3 dias. Pra eu lembrar do aniversário, coloque a data na ficha da pessoa em 👥.'},
   {k:['horario livre','horarios livres','achar horario','encaixar','encaixe','vaga na agenda','tem vaga','agenda livre','buraco na agenda','marcar consulta','quando posso marcar','melhor dia pra marcar','qual horario esta livre','procedimento vai demorar'], r:'🔎 Achar horário livre: na aba 🏠 Hoje (em 📌 Compromissos) ou no 📅 Calendário (abrindo um dia) toque em 🔎 Achar horário livre. Escolha quanto tempo vai levar (ou o serviço — ex.: 3 horas), a partir de quando, e o Postou mostra os horários vagos da sua agenda, com ⭐ no dia mais tranquilo. Tocou no horário, já marca! 💜'},
