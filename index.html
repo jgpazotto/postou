@@ -5005,14 +5005,16 @@ function joyPostaPorMim(){
   ov.innerHTML=`<div style="background:#fff;border-radius:16px;max-width:460px;width:100%;max-height:92vh;overflow:auto;padding:18px">
     <div style="text-align:center">${typeof joyCara==='function'?joyCara('coracao',64):'✈️'}</div>
     <h3 style="margin:6px 0">✈️ Deixa comigo! Eu posto por você</h3>
-    <p style="font-size:.86rem;color:var(--muted);line-height:1.5;margin:0 0 8px">Vou colocar as <b>${sel.length}</b> favoritas no calendário, <b>uma por dia</b>, já com legenda, hashtags e horário — e o robô publica sozinho. Você não precisa aparecer nem escrever nada. 😉</p>
+    <p style="font-size:.86rem;color:var(--muted);line-height:1.5;margin:0 0 8px">Vou colocar as <b>${sel.length}</b> favoritas no calendário — nos <b>stories</b> (uma por hora) ou no <b>feed</b> (uma por dia, com legenda e hashtags) — e o robô publica sozinho. Você não precisa aparecer nem escrever nada. 😉</p>
     <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Em qual perfil?</label>
     <select id="jpCli" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)">${perfis.map(c=>`<option value="${c.id}" ${f===c.id?'selected':''}>${escapar(c.nome)}</option>`).join('')}</select>
+    <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Como postar?</label>
+    <select id="jpModo" onchange="document.getElementById('jpPassoBox').style.display=this.value==='story'?'none':''" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="story">📱 Stories — todas no mesmo dia, uma por hora</option><option value="feed">📸 Feed — uma por dia, com legenda</option></select>
     <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Sobre o quê? <span style="font-weight:400;color:var(--muted)">(ex.: viagem pro Arkansas)</span></label>
     <input id="jpAssunto" maxlength="60" style="width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid var(--line)">
     <div style="display:flex;gap:8px;margin-top:8px">
       <div style="flex:1"><label style="display:block;font-weight:600;font-size:.85rem">Começa em</label><input type="date" id="jpIni" value="${amanha}" style="width:100%;box-sizing:border-box;padding:8px;border-radius:10px;border:1px solid var(--line)"></div>
-      <div style="flex:1"><label style="display:block;font-weight:600;font-size:.85rem">Ritmo</label><select id="jpPasso" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="1">1 por dia</option><option value="2">dia sim, dia não</option><option value="3">a cada 3 dias</option></select></div>
+      <div style="flex:1;display:none" id="jpPassoBox"><label style="display:block;font-weight:600;font-size:.85rem">Ritmo</label><select id="jpPasso" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="1">1 por dia</option><option value="2">dia sim, dia não</option><option value="3">a cada 3 dias</option></select></div>
     </div>
     <label style="display:flex;gap:8px;align-items:center;font-size:.86rem;margin-top:10px;cursor:pointer"><input type="checkbox" id="jpAuto" checked style="width:18px;height:18px"> 🤖 O robô publica sozinho (dá pra mudar qualquer post depois)</label>
     <div id="jpSt" style="font-size:.85rem;margin-top:8px;color:#b45309"></div>
@@ -5024,7 +5026,8 @@ async function joyPostaCriar(){
   const c=clientePorId(parseInt(document.getElementById('jpCli').value)); if(!c){ st.textContent='⚠️ Escolha um perfil.'; return; }
   const ini=document.getElementById('jpIni').value, passo=parseInt(document.getElementById('jpPasso').value)||1;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(ini) || ini<hojeISO()){ st.textContent='⚠️ Escolha um dia de hoje em diante.'; return; }
-  const titulo=(document.getElementById('jpAssunto').value||'').trim().slice(0,60), auto=document.getElementById('jpAuto').checked;
+  const titulo=(document.getElementById('jpAssunto').value||'').trim().slice(0,60), auto=document.getElementById('jpAuto').checked, story=document.getElementById('jpModo').value==='story';
+  const quando=i=>{ if(!story) return { data:isoSomaDias(ini,i*passo), hora:null }; const h0=(ini===hojeISO()?Math.max(9,new Date().getHours()+1):9)+i; const dia=Math.floor((h0-9)/13), h=9+((h0-9)%13); return { data:isoSomaDias(ini,dia), hora:String(h).padStart(2,'0')+':00' }; };
   const sel=orgItens.filter(x=>x.estrela && !x.nuvem).slice(0,14), redes=(c.redes||[]).map(r=>r.tipo);
   bt.disabled=true; let feitos=0, falhas=0;
   for(let i=0;i<sel.length;i++){
@@ -5033,18 +5036,18 @@ async function joyPostaCriar(){
       let arq=await paraJpeg(it.f);
       if((arq.type||'').startsWith('video') && arq.size>LIMITE_MIDIA) arq=await comprimirVideo(arq, st);
       if(arq.size>LIMITE_MIDIA) throw new Error('grande demais');
-      const url=await motorSubirArq(arq), video=(arq.type||'').startsWith('video'), tipo=video?'reel':'foto';
-      dados.posts.push({ id:novoId(), clienteId:c.id, redes:redes.slice(), legendas:{}, virarStory:false, data:isoSomaDias(ini,i*passo), hora:horarioMagico(tipo), tipo,
-        titulo:(titulo||'Post da Joy')+' '+(i+1)+'/'+sel.length, legenda:joyLegendaFoto(c, titulo, tipo), status:auto?'agendado':'aprovado', autoPublicar:auto,
+      const url=await motorSubirArq(arq), video=(arq.type||'').startsWith('video'), tipo=story?'story':(video?'reel':'foto'), q=quando(i);
+      dados.posts.push({ id:novoId(), clienteId:c.id, redes:redes.slice(), legendas:{}, virarStory:false, data:q.data, hora:q.hora||horarioMagico(tipo), tipo,
+        titulo:(story?'Story':(titulo||'Post da Joy'))+(story&&titulo?': '+titulo:'')+' '+(i+1)+'/'+sel.length, legenda:story?'':joyLegendaFoto(c, titulo, tipo), status:auto?'agendado':'aprovado', autoPublicar:auto,
         midias:[{url, tipo:video?'video':'imagem', nome:arq.name||('joy-'+(i+1))}], obs:'✈️ Criado pela Joy (Organizador de fotos). Pode editar à vontade.' });
       feitos++;
     }catch(e){ falhas++; }
   }
   tocar();
-  const fim=isoSomaDias(ini,(sel.length-1)*passo);
+  const fim=quando(sel.length-1).data;
   document.getElementById('joyPostaTela').remove(); fecharOrganizador();
   abrirModal(`<div style="text-align:center;margin-bottom:4px">${typeof joyCara==='function'?joyCara('estrelas',72):'🎉'}</div><h3>✈️ Prontinho!</h3>
-    <p style="font-size:.92rem;line-height:1.5">Coloquei <b>${feitos} post${feitos>1?'s':''}</b> no <b>${escapar(c.nome)}</b>, de <b>${dataBR(ini)}</b> a <b>${dataBR(fim)}</b>, cada um com legenda, hashtags e horário. ${auto?'🤖 O robô publica sozinho na hora certa.':'Eles ficaram como aprovados — ligue o 🤖 em cada um quando quiser.'}</p>
+    <p style="font-size:.92rem;line-height:1.5">Coloquei <b>${feitos} ${story?'stor'+(feitos>1?'ies':'y'):'post'+(feitos>1?'s':'')}</b> no <b>${escapar(c.nome)}</b>, ${fim===ini?'em <b>'+dataBR(ini)+'</b>':'de <b>'+dataBR(ini)+'</b> a <b>'+dataBR(fim)+'</b>'}, ${story?'um por hora, a partir das '+escapar(quando(0).hora)+'.':'cada um com legenda, hashtags e horário.'} ${auto?'🤖 O robô publica sozinho na hora certa.':'Eles ficaram como aprovados — ligue o 🤖 em cada um quando quiser.'}</p>
     ${falhas?`<p style="font-size:.85rem;color:#b45309">⚠️ ${falhas} arquivo(s) não entraram (grande demais ou não abriram). Pode tentar de novo só com eles. 💜</p>`:''}
     <p style="font-size:.84rem;color:var(--muted)">Quer trocar alguma legenda ou dia? É só abrir o post no calendário. 💜</p>
     <div class="rodape"><button class="btn-claro" onclick="fecharModal()">Fechar</button><button class="btn" onclick="fecharModal();trocarAba('calendario')">📅 Ver no calendário</button></div>`);
@@ -5144,7 +5147,7 @@ function postarJa(tipo){
 function abrirModalPost(id, dataPre){
   if(!dados.clientes.length){ abrirModal('<h3>Ops!</h3><p>Cadastre um usuário primeiro, na aba Usuários.</p><div class="rodape"><button class="btn" onclick="fecharModal()">Ok</button></div>'); return; }
   const p = id?dados.posts.find(x=>x.id===id):null;
-  window._postNovo = !p;
+  window._postNovo = !p; window._joyArrobaMarcou = new Set();
   const cliInicial = p ? clientePorId(p.clienteId) : (()=>{
     const ativos = dados.clientes.filter(c=>!c.arquivado);
     const f = (typeof filtroAtivo==='function') ? filtroAtivo() : null;
@@ -5237,7 +5240,31 @@ function desenharPorRede(){
       <textarea data-rede="${r}" style="min-height:56px" oninput="legendasTemp['${r}']=this.value;atualizarContadores()" placeholder="Opcional — versão para ${cat.nome}">${escapar(legendasTemp[r]||'')}</textarea>`;
   }).join('');
 }
+/* 📲 marcou o @ de um perfil seu na legenda → já vai pro story dele também (pedido da Joice 02/12: padrão = Story) */
+function joyStoryDoArroba(){
+  try{
+    const leg=document.getElementById('mLegenda'); const caixas=[...document.querySelectorAll('.mStoryEm')]; if(!leg||!caixas.length) return;
+    const cid=String((document.getElementById('mCliente')||{}).value||'');
+    const ats=new Set((leg.value.match(/@([A-Za-z0-9._]+)/g)||[]).map(x=>x.slice(1).toLowerCase().replace(/\.$/,'')));
+    window._joyArrobaMarcou = window._joyArrobaMarcou || new Set();
+    const novos=[];
+    caixas.forEach(x=>{
+      if(String(x.value)===cid) return;
+      const c=clientePorId(parseInt(x.value)); if(!c) return;
+      const ig=(c.redes||[]).filter(r=>r.tipo==='instagram').map(r=>String(r.usuario||'').replace(/^@/,'').toLowerCase()).filter(Boolean);
+      const tem=ig.some(u=>ats.has(u));
+      if(tem && !x.checked && !window._joyArrobaMarcou.has(x.value)){ x.checked=true; window._joyArrobaMarcou.add(x.value); novos.push(c.nome); }
+    });
+    if(novos.length){
+      const det=caixas[0].closest('details'); if(det) det.open=true;
+      let av=document.getElementById('mArrobaAviso'); if(!av){ av=document.createElement('div'); av.id='mArrobaAviso'; leg.insertAdjacentElement('afterend', av); }
+      av.style.cssText='background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:10px;padding:7px 10px;margin:6px 0;font-size:.82rem';
+      av.innerHTML='📲 Você marcou '+novos.map(n=>'<b>'+escapar(n)+'</b>').join(', ')+' — já deixei marcado pra sair no <b>story</b> de lá também. Se não quiser, é só desmarcar em "📲 Story também em outro perfil". 💜';
+    }
+  }catch(e){}
+}
 function atualizarContadores(){
+  joyStoryDoArroba();
   const el = document.getElementById('contadores');
   const leg = document.getElementById('mLegenda');
   if(!el || !leg) return;
