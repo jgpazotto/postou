@@ -561,7 +561,7 @@
         <b id="tituloMes"></b>
         <button class="btn-claro" onclick="mudarPeriodo(1)">▶</button>
       </div>
-      <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-claro" onclick="abrirAlarmes()" title="Leva seus posts e compromissos pro calendário do celular, com alarme">🔔 Alarmes no celular</button><button class="btn" onclick="abrirModalPost()">+ Nova postagem</button></span>
+      <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-claro" onclick="abrirTrazerAgenda()" title="Traz aniversários dos contatos e compromissos da sua agenda (Google ou iPhone)">📥 Trazer da minha agenda</button><button class="btn-claro" onclick="abrirAlarmes()" title="Leva seus posts e compromissos pro calendário do celular, com alarme">🔔 Alarmes no celular</button><button class="btn" onclick="abrirModalPost()">+ Nova postagem</button></span>
     </div>
     <div id="gradeCal"></div>
   </section>
@@ -3831,6 +3831,7 @@ function aniversariosDoDia(iso){
     if(c.aniversario && c.aniversario.slice(5)===md) lista.push('🎂 Aniversário: '+c.nome);
     if(c.aniversarioPagina && c.aniversarioPagina.slice(5)===md) lista.push('🎈 Aniv. da página: '+c.nome);
   });
+  (dados.aniversarios||[]).forEach(a=>{ if(a.md===md) lista.push((a.tipo==='niver'?'🎂 Aniversário: ':'🎉 ')+escapar(a.nome)); });
   return lista;
 }
 function proximosAniversarios(dias){
@@ -4620,6 +4621,157 @@ function joyCara(n,px){ px=px||30; const i=JOY_CARAS[n]||0; return `<span role="
 /* 🤖 SEU DIA (item 21) — resumo grátis por regras, no topo da aba Hoje */
 function seuDiaIr(id){ const el=document.getElementById(id); if(!el) return; el.scrollIntoView({behavior:'smooth',block:'start'}); el.style.transition='box-shadow .3s'; el.style.boxShadow='0 0 0 3px #ec4899'; el.style.borderRadius='12px'; setTimeout(()=>{ el.style.boxShadow=''; },1800); }
 function seuDiaNum(iso){ return new Date(parseInt(iso.slice(0,4)), parseInt(iso.slice(5,7))-1, parseInt(iso.slice(8,10))).getTime(); }
+/* 📥 Trazer da minha agenda (Google ou iPhone): lê .vcf / .ics / .zip aqui no aparelho, nada sobe sem confirmar */
+let _agImp=null;
+function agNorm(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/^\s*(aniversario|niver|birthday|data comemorativa)\s+((de|da|do|of)\s+)?/,'').replace(/['’]s birthday$/,'').replace(/\s+/g,' ').trim(); }
+function agNomeBonito(t){ return String(t||'').replace(/^\s*(anivers[aá]rio|niver|birthday|data comemorativa)\s+((de|da|do|of)\s+)?/i,'').replace(/['’]s birthday$/i,'').trim().slice(0,80); }
+function abrirTrazerAgenda(){
+  abrirModal(`<h3>📥 Trazer da minha agenda</h3>
+  <p style="font-size:.86rem;line-height:1.5">Traga os <b>🎂 aniversários dos seus contatos</b> e os <b>📅 compromissos</b> (viagens, férias, consultas) pro Postou — aí a Joy te lembra no "Seu dia" e já deixa o parabéns pronto. 🔒 O arquivo é lido <b>aqui no seu aparelho</b>; só entra no Postou o que você confirmar.</p>
+  <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:700">🟢 Uso Google (Gmail / Android / contatos salvos no Google)</summary><ol style="font-size:.84rem;line-height:1.6;padding-left:18px">
+   <li><b>Aniversários:</b> no computador, abra <a href="https://contacts.google.com" target="_blank" rel="noopener">contacts.google.com</a> → <b>Exportar</b> (ícone ⬇ no alto) → <b>vCard (para contatos do iOS)</b> → Exportar.</li>
+   <li><b>Compromissos:</b> abra <a href="https://calendar.google.com/calendar/r/settings/export" target="_blank" rel="noopener">Google Agenda → Importar e exportar</a> → <b>Exportar</b>. Baixa um .zip — pode mandar o .zip mesmo.</li></ol></details>
+  <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:700">🍎 Uso iPhone / iCloud</summary><ol style="font-size:.84rem;line-height:1.6;padding-left:18px">
+   <li><b>Aniversários:</b> no computador, abra <a href="https://www.icloud.com/contacts" target="_blank" rel="noopener">icloud.com/contacts</a> → selecione todos (⌘A ou Ctrl+A) → ⚙️ → <b>Exportar vCard</b>.</li>
+   <li><b>Compromissos:</b> no Mac, app Calendário → clique na agenda → <b>Arquivo → Exportar → Exportar</b> (.ics).</li></ol></details>
+  <label class="btn" style="display:inline-block;cursor:pointer;margin-top:6px">📂 Escolher arquivo(s)<input type="file" accept=".vcf,.vcard,.ics,.zip,text/vcard,text/x-vcard,text/calendar,application/zip" multiple style="display:none" onchange="agLerArquivos(this.files)"></label>
+  <div style="font-size:.78rem;color:var(--muted);margin-top:6px">Mudou algo na agenda? É só trazer o arquivo de novo — eu não duplico.</div>
+  <div id="agImpRes" style="margin-top:10px;font-size:.86rem"></div>
+  <div class="rodape"><button class="btn-claro" onclick="fecharModal()">Fechar</button></div>`);
+}
+async function agUnzip(f){
+  const buf=new Uint8Array(await f.arrayBuffer()), dv=new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let e=-1; for(let i=buf.length-22;i>=Math.max(0,buf.length-65557);i--){ if(dv.getUint32(i,true)===0x06054b50){ e=i; break; } }
+  if(e<0) throw new Error('zip');
+  const n=dv.getUint16(e+10,true); let p=dv.getUint32(e+16,true); const out=[];
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50) break;
+    const met=dv.getUint16(p+10,true), cs=dv.getUint32(p+20,true), nl=dv.getUint16(p+28,true), el=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true), lho=dv.getUint32(p+42,true);
+    const nome=new TextDecoder().decode(buf.subarray(p+46,p+46+nl)); p+=46+nl+el+cl;
+    if(!/\.(ics|vcf)$/i.test(nome)) continue;
+    const ini=lho+30+dv.getUint16(lho+26,true)+dv.getUint16(lho+28,true), pedaco=buf.subarray(ini,ini+cs);
+    let bytes;
+    if(met===0) bytes=pedaco;
+    else if(met===8) bytes=new Uint8Array(await new Response(new Blob([pedaco]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else continue;
+    out.push(new TextDecoder().decode(bytes));
+  }
+  return out;
+}
+function agLinhas(t){ return String(t).replace(/\r\n?/g,'\n').replace(/\n[ \t]/g,'').split('\n'); }
+function agProp(l){ const i=l.indexOf(':'); if(i<0) return null; const partes=l.slice(0,i).split(';'); return {nome:partes[0].toUpperCase().replace(/^ITEM\d+\./,''), par:partes.slice(1).join(';').toUpperCase(), val:l.slice(i+1)}; }
+function agTxt(v){ return String(v||'').replace(/\\n/gi,' ').replace(/\\([,;\\])/g,'$1').replace(/\s+/g,' ').trim(); }
+function agBday(v, semAno){
+  v=String(v||'').trim(); let m;
+  if((m=v.match(/^(\d{4})-?(\d{2})-?(\d{2})/))) return {md:m[2]+'-'+m[3], ano:(semAno||m[1]==='1604'||m[1]==='0000')?'':m[1]};
+  if((m=v.match(/^--(\d{2})-?(\d{2})/))) return {md:m[1]+'-'+m[2], ano:''};
+  return null;
+}
+function agEscolheTel(ts){ const t=ts.find(x=>x.cel)||ts[0]; if(!t) return ''; const s=String(t.v).replace(/^tel:/i,'').trim(), d=s.replace(/\D/g,''); return d.length>=8 ? (s.startsWith('+')?'+':'')+d : ''; }
+function agLerVcf(t,out){
+  let c=null;
+  agLinhas(t).forEach(l=>{
+    if(/^BEGIN:VCARD/i.test(l)){ c={tel:[]}; return; }
+    if(/^END:VCARD/i.test(l)){ if(c&&c.bday){ const b=agBday(c.bday,c.semAno), nome=agTxt(c.fn||c.n||''); if(b&&nome) out.aniv.push({nome:nome.slice(0,80), md:b.md, ano:b.ano, zap:agEscolheTel(c.tel), tipo:'niver', origem:'contatos'}); } c=null; return; }
+    if(!c) return; const p=agProp(l); if(!p) return;
+    if(p.nome==='FN') c.fn=p.val;
+    else if(p.nome==='N' && !c.fn) c.n=p.val.split(';').slice(0,2).reverse().join(' ').trim();
+    else if(p.nome==='BDAY'){ c.bday=p.val; if(/X-APPLE-OMIT-YEAR/.test(p.par)) c.semAno=true; }
+    else if(p.nome==='TEL') c.tel.push({v:p.val, cel:/CELL|MOBILE|IPHONE/.test(p.par)});
+  });
+}
+function agIcsData(p){
+  const v=String(p.val).trim(), m=v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/); if(!m) return null;
+  const pad=n=>String(n).padStart(2,'0');
+  if(m[4] && m[6]){ const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])); return {data:d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()), hora:pad(d.getHours())+':'+pad(d.getMinutes())}; }
+  return {data:m[1]+'-'+m[2]+'-'+m[3], hora:m[4]?m[4]+':'+m[5]:''};
+}
+function agLerIcs(t,out,hoje){
+  const ate=isoSomaDias(hoje,400); let e=null;
+  agLinhas(t).forEach(l=>{
+    if(/^BEGIN:VEVENT/i.test(l)){ e={}; return; }
+    if(/^END:VEVENT/i.test(l)){ if(e) agEvento(e,out,hoje,ate); e=null; return; }
+    if(!e) return; const p=agProp(l); if(!p) return;
+    if(p.nome==='SUMMARY') e.tit=agTxt(p.val);
+    else if(p.nome==='DTSTART'){ e.ini=agIcsData(p); e.dia=/VALUE=DATE(?!-)/.test(p.par)||/^\d{8}$/.test(p.val.trim()); }
+    else if(p.nome==='DTEND') e.fim=agIcsData(p);
+    else if(p.nome==='RRULE') e.rr=p.val.toUpperCase();
+    else if(p.nome==='UID') e.uid=p.val.trim();
+    else if(p.nome==='STATUS') e.st=p.val.toUpperCase().trim();
+    else if(p.nome==='RECURRENCE-ID') e.rid=1;
+    else if(p.nome==='LOCATION') e.loc=agTxt(p.val);
+  });
+}
+function agEvento(e,out,hoje,ate){
+  if(!e.ini||!e.tit||e.st==='CANCELLED'||e.rid) return;
+  if(e.rr){
+    if(/FREQ=YEARLY/.test(e.rr)) out.aniv.push({nome:agNomeBonito(e.tit), md:e.ini.data.slice(5), ano:'', zap:'', tipo:/anivers|birthday|niver/i.test(e.tit)?'niver':'data', origem:'agenda'});
+    else out.pulados++;
+    return;
+  }
+  let fim='';
+  if(e.fim){ fim=e.fim.data; if(e.dia) fim=isoSomaDias(fim,-1); if(fim<=e.ini.data) fim=''; }
+  if((fim||e.ini.data)<hoje || e.ini.data>ate) return;
+  out.comp.push({uid:String(e.uid||'').slice(0,200), data:e.ini.data, dataFim:fim, hora:e.dia?'':e.ini.hora, titulo:e.tit.slice(0,120), obs:(e.loc||'').slice(0,140)});
+}
+function agChave(a){ return agNorm(a.nome)+'|'+a.md; }
+function agChaveC(c){ return c.uid||(c.data+'|'+c.titulo); }
+function agJuntar(out){
+  const m=new Map();
+  out.aniv.forEach(a=>{ if(!/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(a.md)||!a.nome) return; const k=agChave(a), x=m.get(k);
+    if(!x) m.set(k,a); else { if(!x.zap&&a.zap) x.zap=a.zap; if(!x.ano&&a.ano) x.ano=a.ano; if(a.tipo==='niver') x.tipo='niver'; if(a.origem==='contatos'){ x.nome=a.nome; x.origem='contatos'; } } });
+  const vistos=new Set(), comp=out.comp.filter(c=>{ const k=agChaveC(c); if(vistos.has(k)) return false; vistos.add(k); return true; }).sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora));
+  return {aniv:[...m.values()].sort((a,b)=>a.md.localeCompare(b.md)), comp, pulados:out.pulados};
+}
+async function agLerArquivos(files){
+  const res=document.getElementById('agImpRes'); if(res) res.innerHTML='⏳ Lendo…';
+  const textos=[];
+  try{
+    for(const f of [...(files||[])]){
+      if(/\.zip$/i.test(f.name)||/zip/i.test(f.type)) (await agUnzip(f)).forEach(t=>textos.push(t));
+      else textos.push(await f.text());
+    }
+  }catch(e){ console.warn('agenda',e); if(res) res.innerHTML='😕 Não consegui abrir esse arquivo. Tente o .ics (agenda) ou o .vcf (contatos).'; return; }
+  const out={aniv:[], comp:[], pulados:0}, hoje=hojeISO();
+  textos.forEach(t=>{ if(/BEGIN:VCARD/i.test(t)) agLerVcf(t,out); if(/BEGIN:VCALENDAR/i.test(t)) agLerIcs(t,out,hoje); });
+  _agImp=agJuntar(out); agMostrar();
+}
+function agMostrar(){
+  const res=document.getElementById('agImpRes'); if(!res||!_agImp) return;
+  const I=_agImp, ja=new Set((dados.aniversarios||[]).map(agChave).concat((dados.clientes||[]).filter(c=>c.aniversario).map(c=>agNorm(c.nome)+'|'+String(c.aniversario).slice(5))));
+  const compJa=new Set((dados.compromissos||[]).map(agChaveC));
+  const novosA=I.aniv.filter(a=>!ja.has(agChave(a))), novosC=I.comp.filter(c=>!compJa.has(agChaveC(c)));
+  I.novosA=novosA; I.novosC=novosC;
+  if(!I.aniv.length&&!I.comp.length){ res.innerHTML='😕 Não achei aniversários nem compromissos nesse arquivo. Confere se é o .vcf (contatos) ou o .ics/.zip (agenda).'; return; }
+  const comZap=novosA.filter(a=>a.zap).length, repetidos=(I.aniv.length-novosA.length)+(I.comp.length-novosC.length);
+  const lista=(arr,fn)=>arr.slice(0,6).map(fn).join('')+(arr.length>6?`<div style="color:var(--muted)">… e mais ${arr.length-6}</div>`:'');
+  res.innerHTML=`<div style="background:var(--t1);border-radius:10px;padding:10px">
+   <label style="display:flex;gap:8px;align-items:center;font-weight:700;margin:0"><input type="checkbox" id="agChkA" ${novosA.length?'checked':'disabled'} style="width:18px;height:18px;margin:0;flex:none"> 🎂 ${novosA.length} ${novosA.length===1?'aniversário/data novo':'aniversários/datas novos'}${comZap?` (${comZap} com WhatsApp)`:''}</label>
+   <div style="font-size:.8rem;margin:4px 0 8px 26px">${lista(novosA,a=>`<div>${a.tipo==='niver'?'🎂':'🎉'} ${a.md.slice(3)}/${a.md.slice(0,2)} · ${escapar(a.nome)}</div>`)}</div>
+   <label style="display:flex;gap:8px;align-items:center;font-weight:700;margin:0"><input type="checkbox" id="agChkC" ${novosC.length?'checked':'disabled'} style="width:18px;height:18px;margin:0;flex:none"> 📅 ${novosC.length} ${novosC.length===1?'compromisso novo':'compromissos novos'} (de hoje pra frente)</label>
+   <div style="font-size:.8rem;margin:4px 0 8px 26px">${lista(novosC,c=>`<div>${dataBRcompleta(c.data).slice(0,5)}${c.dataFim?' → '+dataBRcompleta(c.dataFim).slice(0,5):''}${c.hora?' · '+c.hora:''} · ${escapar(c.titulo)}</div>`)}</div>
+   ${repetidos>0?`<div style="font-size:.78rem;color:var(--muted)">✔️ ${repetidos} já estavam no Postou (não duplico).</div>`:''}
+   ${I.pulados?`<div style="font-size:.78rem;color:var(--muted)">↪️ Deixei de fora ${I.pulados} compromisso(s) que se repetem toda semana/mês.</div>`:''}
+   <button class="btn" style="margin-top:8px" onclick="agConfirmar()" ${novosA.length||novosC.length?'':'disabled'}>✅ Trazer pro Postou</button></div>`;
+}
+function agConfirmar(){
+  const I=_agImp; if(!I) return;
+  const qa=document.getElementById('agChkA'), qc=document.getElementById('agChkC'); let na=0, nc=0;
+  if(qa&&qa.checked){ dados.aniversarios=dados.aniversarios||[]; I.novosA.forEach(a=>{ dados.aniversarios.push({id:'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7), nome:a.nome, md:a.md, ano:a.ano||'', zap:a.zap||'', tipo:a.tipo, origem:a.origem}); na++; }); dados.aniversarios=dados.aniversarios.slice(-3000); }
+  if(qc&&qc.checked){ dados.compromissos=dados.compromissos||[]; I.novosC.forEach(c=>{ const nv={id:novoId(), data:c.data, dataFim:c.dataFim||'', hora:c.hora||'', titulo:c.titulo, obs:c.obs||'', origem:'agenda'}; if(c.uid) nv.uid=c.uid; dados.compromissos.push(nv); nc++; }); }
+  _agImp=null; agendarSalvar(); fecharModal(); try{ render(); }catch(e){}
+  avisoTela(`📥 Pronto! Trouxe ${na} aniversário(s)/data(s) e ${nc} compromisso(s). 💜\nA Joy vai te lembrar no "Seu dia" (aba Hoje). Mudou algo na agenda? É só trazer o arquivo de novo — eu não duplico.`);
+}
+function joyParabensAmiga(id){
+  const a=(dados.aniversarios||[]).find(x=>x.id===id); if(!a) return;
+  const n=String(a.nome||'').trim().split(/\s+/)[0]||'';
+  const txt=`Feliz aniversário, ${n}! 🎂🎉 Que seu novo ano seja maravilhoso, com muita saúde, alegria e conquistas. Beijo grande! 💜`;
+  const num=String(a.zap||'').replace(/\D/g,'');
+  if(num.length>=8) window.open('https://wa.me/'+num+'?text='+encodeURIComponent(txt),'_blank','noopener');
+  else { try{ navigator.clipboard.writeText(txt); }catch(e){} avisoTela('📋 Parabéns copiado! É só colar no WhatsApp ou no direct de '+(a.nome||'')+'. 💜'); }
+  dados.niverOk=dados.niverOk||{}; dados.niverOk['a:'+a.id]=hojeISO().slice(0,4);
+  agendarSalvar(); try{ render(); }catch(e){}
+}
 /* 🔔 Avisos da Joy (fila de mágicas #3): parabéns pronto pro WhatsApp */
 function joyParabensTexto(c){ const n=String((c&&c.nome)||'').trim().split(/\s+/)[0]||''; return `Parabéns, ${n}! 🎂🎉 Que seu novo ano seja lindo, cheio de saúde, alegria e conquistas. Obrigada por fazer parte da minha história! 💜`; }
 function joyParabens(id){
@@ -4684,13 +4836,22 @@ function blocoSeuDia(f, hoje){
     const cliOk=(dados.clientes||[]).filter(c=>(!f||c.id===f) && !c.arquivado);
     const nivHoje=cliOk.filter(c=>c.aniversario && String(c.aniversario).slice(5)===hoje.slice(5));
     const nivAmanha=cliOk.filter(c=>c.aniversario && String(c.aniversario).slice(5)===amanha.slice(5));
-    const nivFalta=nivHoje.filter(c=>nivOk[c.id]!==anoAtual);
+    const amigas=f?[]:(dados.aniversarios||[]);
+    const amHoje=amigas.filter(a=>a.md===hoje.slice(5)), amAmanha=amigas.filter(a=>a.md===amanha.slice(5)&&a.tipo==='niver');
+    const nivFalta=nivHoje.filter(c=>nivOk[c.id]!==anoAtual).concat(amHoje.filter(a=>a.tipo==='niver'&&nivOk['a:'+a.id]!==anoAtual));
+    amHoje.forEach(a=>{ if(a.tipo!=='niver'){ L.push(`🎉 Hoje: <b>${escapar(a.nome)}</b>`); return; }
+      const feito=nivOk['a:'+a.id]===anoAtual;
+      L.push(`🎂 Hoje é aniversário de <b>${escapar(a.nome)}</b>!`+(feito?' <span style="color:#16a34a;font-size:.8rem">✅ parabéns enviado</span>':bt(a.zap?'📱 Mandar parabéns':'📋 Copiar parabéns',`joyParabensAmiga('${String(a.id).replace(/[^\w-]/g,'')}')`))); });
     nivHoje.forEach(c=>{ const feito=nivOk[c.id]===anoAtual;
       L.push(`🎂 Hoje é aniversário de <b>${escapar(c.nome)}</b>!`+(feito?' <span style="color:#16a34a;font-size:.8rem">✅ parabéns enviado</span>':bt(c.zap?'📱 Mandar parabéns':'📋 Copiar parabéns',`joyParabens(${Number(c.id)||0})`))); });
-    if(nivAmanha.length) L.push(`🎈 Amanhã é aniversário de <b>${nivAmanha.slice(0,3).map(c=>escapar(c.nome)).join(', ')}</b>${nivAmanha.length>3?' +'+(nivAmanha.length-3):''} — já pensa num mimo! 🎁`);
+    const nivAm2=nivAmanha.concat(amAmanha);
+    if(nivAm2.length) L.push(`🎈 Amanhã é aniversário de <b>${nivAm2.slice(0,3).map(c=>escapar(c.nome)).join(', ')}</b>${nivAm2.length>3?' +'+(nivAm2.length-3):''} — já pensa num mimo! 🎁`);
     const compAm=(dados.compromissos||[]).filter(x=>x.data===amanha && x.tipoCompromisso!=='pagamento' && (!f||x.clienteId===f)).sort((a,b)=>(a.hora||'99').localeCompare(b.hora||'99'));
     if(compAm.length){ const p1=compAm[0], c1=p1.clienteId?clientePorId(p1.clienteId):null;
       L.push(`📅 Amanhã: <b>${compAm.length}</b> ${pl(compAm.length,'compromisso','compromissos')} — o 1º: <b>${p1.hora?escapar(p1.hora)+' · ':''}${escapar(p1.titulo||(c1?c1.nome:''))}</b>`+bt('Ver',"trocarAba('calendario')")); }
+    const viag=(dados.compromissos||[]).filter(x=>x.dataFim && x.data>amanha && x.data<=isoSomaDias(hoje,7) && (!f||x.clienteId===f)).sort((a,b)=>a.data.localeCompare(b.data));
+    if(viag.length){ const v=viag[0], dd=Math.round((seuDiaNum(v.data)-seuDiaNum(hoje))/864e5); L.push(`✈️ Em <b>${dd} dias</b>: ${escapar(v.titulo||'')} (${dataBRcompleta(v.data).slice(0,5)} a ${dataBRcompleta(v.dataFim).slice(0,5)}) — já dá pra adiantar os posts! 🗓️`); }
+    if(!f && !(dados.aniversarios||[]).length) L.push('📥 Traga os aniversários e compromissos da sua agenda que eu te lembro!'+bt('📥 Trazer','abrirTrazerAgenda()'));
     const limLead=isoSomaDias(hoje,-3);
     const leadsParados=f?[]:(dados.leads||[]).filter(l=>(l.st==='novo'||l.st==='chamei') && (l.quando||l.em) && (l.quando||l.em)<=limLead);
     if(leadsParados.length) L.push(`🎯 <b>${leadsParados.length}</b> ${pl(leadsParados.length,'contato parado','contatos parados')} há 3 dias ou mais (${leadsParados.slice(0,2).map(l=>escapar(l.nome)).join(', ')}${leadsParados.length>2?'…':''})`+bt('Chamar de novo',"trocarAba('leads')"));
@@ -6905,6 +7066,7 @@ function importar(input){
 
 /* ---------- ASSISTENTE (chat de ajuda) ---------- */
 const BASE_CONHECIMENTO = [
+  {k:['sincronizar agenda','sincronizar minha agenda','trazer agenda','trazer da minha agenda','importar agenda','importar contatos','google agenda','agenda do google','agenda do iphone','aniversario das amigas','aniversarios dos contatos','puxar aniversarios'], r:'📥 Vai no 📅 Calendário → "📥 Trazer da minha agenda". Lá eu explico como baixar o arquivo dos seus Contatos (aniversários + WhatsApp) e da sua Agenda (viagens, férias, compromissos), do Google ou do iPhone. Eu leio aqui no seu aparelho, te mostro o que achei e só trago o que você confirmar — sem duplicar. Depois eu te lembro no "Seu dia" e deixo o parabéns prontinho! 🎂💜'},
   {k:['aniversario de cliente','niver de cliente','parabens pra cliente','lembrar aniversario','lembrete de aniversario','avisos da joy','lead parado','contato parado','compromisso de amanha'], r:'🔔 Eu te aviso tudo no "Joy · Seu dia" (aba 🏠 Hoje): 🎂 aniversário de cliente com a mensagem de parabéns prontinha (abre direto no WhatsApp se ela tiver o número cadastrado), 🎈 quem faz aniversário amanhã, 📅 os compromissos de amanhã e 🎯 os contatos do "Achar clientes" parados há 3 dias. Pra eu lembrar do aniversário, coloque a data na ficha da pessoa em 👥.'},
   {k:['horario livre','horarios livres','achar horario','encaixar','encaixe','vaga na agenda','tem vaga','agenda livre','buraco na agenda','marcar consulta','quando posso marcar','melhor dia pra marcar','qual horario esta livre','procedimento vai demorar'], r:'🔎 Achar horário livre: na aba 🏠 Hoje (em 📌 Compromissos) ou no 📅 Calendário (abrindo um dia) toque em 🔎 Achar horário livre. Escolha quanto tempo vai levar (ou o serviço — ex.: 3 horas), a partir de quando, e o Postou mostra os horários vagos da sua agenda, com ⭐ no dia mais tranquilo. Tocou no horário, já marca! 💜'},
   {k:['desenvolvedor ja esta ciente','desenvolvedor do aplicativo','ciente do problema','aplicativo desativado','app nao ativo','nao abre o facebook','nao conecta','nao consegui ativar','nao consigo ativar','nao consegui conectar','robo nao liga','robo nao conecta','reativado','convite de testador','testador','funcao de desenvolvedor','função de desenvolvedor','insuficiente','insufficient developer role','developer role'], r:'🧪 Se aparecer "Função de desenvolvedor é insuficiente" ou "o desenvolvedor do aplicativo já está ciente do problema", é porque o Postou ainda está em fase de testes na Meta e seu perfil precisa aceitar um convite. 1️⃣ Mande seu @ no direct do @postou.br pedindo o convite. 2️⃣ Abra instagram.com/accounts/manage_access (logado no seu @) → aba Convites de testador → Aceitar "Postou". 3️⃣ No Postou: aba 🤖 Robô → 🚀 Ligar meu robô (passo a passo). Pronto! 💜'},
