@@ -366,6 +366,7 @@
       <a href="#lp-recursos" class="lp-btn-claro">Ver o que faz</a>
     </div>
     <div class="lp-mini">🎁 Experimente 15 dias grátis</div>
+    <div class="lp-mini" style="margin-top:10px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.45);padding:10px 14px;border-radius:12px;display:inline-block;line-height:1.45">🔍 <b>Bônus:</b> fez a inscrição, ganha uma <b>análise grátis do seu Instagram</b> — feita por gente de verdade, com dicas certeiras pro seu negócio. <b>Vagas limitadas!</b> 💜</div>
     <div class="lp-joy" style="margin:18px auto 0;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap">
       <video id="lpJoyVid" src="joy-ola.mp4" poster="joy-ola.jpg" autoplay muted loop playsinline preload="metadata" style="width:120px;height:213px;object-fit:cover;border-radius:18px;border:3px solid rgba(255,255,255,.7);box-shadow:0 8px 24px rgba(0,0,0,.18);background:#e9d5ff"></video>
       <div style="text-align:left;max-width:230px"><div style="font-weight:800;font-size:1.05rem">Oi! Eu sou a Joy ✈️</div><div style="font-size:.88rem;opacity:.95;margin:4px 0 8px">Sua comissária no Postou: te guio em tudo, todo dia.</div><button type="button" onclick="const v=document.getElementById('lpJoyVid');v.muted=false;v.loop=false;v.currentTime=0;v.play();this.textContent='🔊 Falando…'" style="background:#fff;color:#7c3aed;border:0;border-radius:999px;padding:7px 14px;font-weight:800;cursor:pointer">🔊 Ouvir a Joy</button></div>
@@ -1310,6 +1311,7 @@ async function carregarDono(){
   if(lista.length<=1){ html+=`<div class="vazio" style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px">⚠️ O painel está vendo só a sua conta. Falta ativar a <b>permissão de dona</b> no Supabase — o comando que a gente vai rodar juntas. Depois disso, todos os assinantes aparecem aqui.</div>`; }
   html+=`<div class="tiles"><div class="tile"><div class="num" style="font-size:1.3rem;line-height:2.2">${lista.length}</div><div class="rot">contas no Postou</div></div><div class="tile"><div class="num" style="font-size:1.3rem;line-height:2.2">${lista.filter(u=>u.expirado).length}</div><div class="rot">testes expirados</div></div></div>`;
   if(!contaEmpresaId){ html+=bannerNovasContas(); html+=bannerNiver(lista); }
+  if(!contaEmpresaId) html+=bannerAnalises(data||[]);
   if(avisoDono){ html+=`<div class="vazio" style="border:1px solid #0a8a4a;color:#0a8a4a;border-radius:10px;padding:10px;margin-bottom:12px">${avisoDono}</div>`; avisoDono=''; }
   // 💬 dúvidas que o assistente não soube responder (de todas as contas)
   const duvidas = [];
@@ -4863,6 +4865,7 @@ function blocoSeuDia(f, hoje){
       <summary style="cursor:pointer;font-weight:800;color:var(--g1);font-size:.95rem">${seuDiaCara}Joy · Seu dia — ${oi}!${window._recadoJoy?`<div class="joy-fala" style="position:relative;margin:8px 0 2px 22px;padding:9px 12px;background:linear-gradient(135deg,var(--t1),var(--t2));border:1px solid var(--t1b);border-radius:4px 14px 14px 14px;font-weight:500;font-size:.9rem;color:#4b3a63;line-height:1.5">${window._recadoJoy}</div>`:''}</summary>
       <div style="font-size:.9rem;line-height:1.5;margin-top:8px;display:flex;flex-direction:column;gap:6px">${L.map(x=>'<div>'+x+'</div>').join('')}</div>
       <div style="margin-top:10px;padding:8px 10px;background:var(--t1);border-radius:10px;font-size:.88rem">👉 <b>Comece por:</b> ${dica}</div>
+      ${blocoAnalise()}
       ${blocoDesafio(f, hoje)}
       <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn-claro" style="padding:5px 10px;font-size:.78rem" onclick="abrirRespostas()">💬 Respostas prontas</button><button class="btn-claro" style="padding:5px 10px;font-size:.78rem" onclick="abrirNaoSegue()">🔍 Quem não me segue</button><button class="btn-claro" style="padding:5px 10px;font-size:.78rem" onclick="abrirIndicar()">💌 Indicar uma amiga e ganhar prêmio</button></div>
     </details>`;
@@ -5347,6 +5350,70 @@ function criarDesafio21(){
     <p style="font-size:.88rem;color:var(--muted);line-height:1.5">Em cada post a ideia está nas observações. Grave, suba o vídeo/arte, use o ✨ <b>Legenda mágica</b> e ligue o 🤖 se quiser que o robô publique. Cada post publicado sobe o contador na aba Hoje. Bora! 💜</p>
     <div class="rodape"><button class="btn-claro" onclick="fecharModal()">Fechar</button><button class="btn" onclick="fecharModal();trocarAba('calendario')">📅 Ver no calendário</button></div>`);
 }
+/* 🔍 ANÁLISE DE PERFIL GRÁTIS (chamariz da inscrição) — a pessoa responde, a Joice + Claude analisam e mandam no WhatsApp */
+const ANAL_OBJ=['Vender mais','Conseguir clientes novos','Crescer seguidores','Ter constância e organização','Mostrar meu trabalho','Ainda não sei'];
+const ANAL_FREQ=['Quase nunca','1 ou 2 vezes por semana','3 ou 4 vezes por semana','Todo dia'];
+const ANAL_DIF=['Não sei o que postar','Falta tempo','Vergonha de aparecer','Não sei escrever legenda','Escrever em inglês','Ninguém interage / não cresce','Não sei qual é o meu nicho'];
+function analZap(t){ const s=String(t||'').trim(), d=s.replace(/\D/g,''); if(!d) return ''; if(s.startsWith('+')) return d; if(d.length===10) return '1'+d; if(d.length===11) return '55'+d; return d; }
+function blocoAnalise(){
+  try{
+    if(typeof ehDono==='function' && ehDono()) return '';
+    const a=dados.analise;
+    if(a && a.pedidoEm) return `<div style="margin-top:10px;padding:9px 11px;border:1px solid var(--t1b);border-radius:10px;font-size:.86rem;background:#fff">🔍 <b>Análise do seu perfil pedida</b> em ${dataBRcompleta(a.pedidoEm).slice(0,5)} — a gente olha com carinho e te manda no WhatsApp em até 3 dias úteis. 💜 <button class="btn-claro" style="padding:3px 10px;font-size:.76rem;margin-left:6px" onclick="abrirAnalise()">✏️ Ver/editar</button></div>`;
+    return `<div style="margin-top:10px;padding:11px 12px;border-radius:12px;background:linear-gradient(135deg,#fdf2f8,#f3e8ff);border:1px solid #f5d0fe;font-size:.88rem;line-height:1.45">🎁 <b>Sua análise de perfil grátis!</b> Responde 8 perguntinhas (1 minuto) e a gente olha o seu Instagram e te manda <b>3 dicas certeiras</b> pro seu negócio. <div style="margin-top:7px"><button class="btn" style="padding:7px 14px;font-size:.85rem" onclick="abrirAnalise()">🔍 Quero minha análise</button></div></div>`;
+  }catch(e){ return ''; }
+}
+function abrirAnalise(){
+  const a=dados.analise||{}, asg=dados.assinatura||{};
+  const sel=(id,ops,val)=>`<select id="${id}">${['<option value="">Escolha…</option>'].concat(ops.map(o=>`<option ${o===val?'selected':''}>${escapar(o)}</option>`)).join('')}</select>`;
+  abrirModal(`<h3>🔍 Sua análise de perfil grátis</h3>
+    <p style="font-size:.85rem;color:var(--muted);line-height:1.5;margin-bottom:6px">Quem olha é <b>gente de verdade</b> (a Joice, criadora do Postou 💜). A gente te manda no WhatsApp: uma nota do seu perfil e <b>3 coisas pra melhorar já</b>.</p>
+    <label>Seu Instagram *</label><input id="anIg" placeholder="@seuperfil" value="${escapar(a.ig||'')}">
+    <label>O que você faz ou vende? *</label><input id="anFaz" maxlength="140" placeholder="Ex.: unhas em gel, bolos de festa, limpeza de casas…" value="${escapar(a.faz||'')}">
+    <label>Cidade onde você atende</label><input id="anCidade" maxlength="60" placeholder="Ex.: Austin, TX" value="${escapar(a.cidade||'')}">
+    <label>Seu objetivo principal *</label>${sel('anObj',ANAL_OBJ,a.obj)}
+    <label>Quanto você posta hoje?</label>${sel('anFreq',ANAL_FREQ,a.freq)}
+    <label>Sua maior dificuldade *</label>${sel('anDif',ANAL_DIF,a.dif)}
+    <label>Seus clientes falam…</label>${sel('anLingua',['Português','Inglês','Os dois','Espanhol'],a.lingua)}
+    <label>WhatsApp pra receber a análise *</label><input id="anZap" inputmode="tel" placeholder="+1 512 555 1234" value="${escapar(a.zap||asg.zap||'')}">
+    <label>Quer contar mais alguma coisa? (opcional)</label><input id="anObs" maxlength="300" placeholder="Ex.: quero começar a postar vídeos" value="${escapar(a.obs||'')}">
+    <div id="anSt" style="font-size:.85rem;color:#b45309;margin-top:6px"></div>
+    <div class="rodape"><button class="btn-claro" onclick="fecharModal()">Agora não</button><button class="btn" onclick="salvarAnalise()">${a.pedidoEm?'💾 Salvar':'🔍 Pedir minha análise'}</button></div>`);
+}
+function salvarAnalise(){
+  const v=id=>String((document.getElementById(id)||{}).value||'').trim();
+  const ig=v('anIg').replace(/^https?:\/\/(www\.)?instagram\.com\//i,'').replace(/^@/,'').replace(/[\/?#].*$/,'').replace(/[^A-Za-z0-9._]/g,'').slice(0,30);
+  const st=document.getElementById('anSt');
+  if(!ig){ st.textContent='⚠️ Coloca o @ do seu Instagram.'; return; }
+  if(!v('anFaz')){ st.textContent='⚠️ Conta rapidinho o que você faz ou vende.'; return; }
+  if(!v('anObj')||!v('anDif')){ st.textContent='⚠️ Escolhe o objetivo e a maior dificuldade.'; return; }
+  if(analZap(v('anZap')).length<10){ st.textContent='⚠️ Coloca o WhatsApp com DDD (e o +1 se for dos EUA).'; return; }
+  const novo=!(dados.analise&&dados.analise.pedidoEm);
+  dados.analise={ ig, faz:v('anFaz').slice(0,140), cidade:v('anCidade').slice(0,60), obj:v('anObj'), freq:v('anFreq'), dif:v('anDif'), lingua:v('anLingua'), zap:v('anZap').slice(0,30), obs:v('anObs').slice(0,300), pedidoEm:(dados.analise&&dados.analise.pedidoEm)||hojeISO() };
+  agendarSalvar(); fecharModal(); try{ render(); }catch(e){}
+  avisoTela(novo ? '🎉 Pedido recebido! A gente vai olhar o @'+ig+' com carinho e te manda a análise no WhatsApp em até 3 dias úteis. 💜\nEnquanto isso, explora o Postou à vontade!' : '💾 Pronto, atualizei o seu pedido. 💜');
+}
+/* 👑 Painel do Dono: pedidos de análise */
+function bannerAnalises(rows){
+  try{
+    const feitas=dados.analisesFeitas||[];
+    const ps=(rows||[]).filter(r=>r.conteudo&&r.conteudo.analise&&r.conteudo.analise.pedidoEm).map(r=>({uid:r.user_id, nome:((r.conteudo.assinatura||{}).nome)||'(sem nome)', a:r.conteudo.analise, feita:feitas.includes(r.user_id)}))
+      .sort((x,y)=>(x.feita-y.feita) || String(x.a.pedidoEm).localeCompare(String(y.a.pedidoEm)));
+    window._analPedidos=ps;
+    if(!ps.length) return `<div class="vazio" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:12px;font-size:.86rem">🔍 Nenhum pedido de análise ainda. (Aparece aqui quando alguém pedir no "Seu dia".)</div>`;
+    const esp=ps.filter(p=>!p.feita).length;
+    return `<details ${esp?'open':''} style="border:1px solid #f5d0fe;background:#fdf4ff;border-radius:12px;padding:10px 12px;margin-bottom:12px"><summary style="cursor:pointer;font-weight:800">🔍 Pedidos de análise — ${esp} esperando · ${ps.length-esp} entregue(s)</summary>`+ps.map((p,i)=>`
+      <div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;${p.feita?'opacity:.6':''}">
+        <b>${escapar(p.nome)}</b> · <a href="https://instagram.com/${escapar(p.a.ig)}" target="_blank" rel="noopener">@${escapar(p.a.ig)}</a> <span style="font-size:.76rem;color:var(--muted)">pediu ${dataBRcompleta(p.a.pedidoEm).slice(0,5)}</span>
+        <div style="font-size:.8rem;margin-top:3px">${escapar(p.a.faz||'')}${p.a.cidade?' · '+escapar(p.a.cidade):''}<br>🎯 ${escapar(p.a.obj||'')} · 🗓️ ${escapar(p.a.freq||'?')} · 😩 ${escapar(p.a.dif||'')} · 🗣️ ${escapar(p.a.lingua||'?')}${p.a.obs?'<br>💬 '+escapar(p.a.obs):''}</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px"><button class="btn-claro" style="padding:3px 9px;font-size:.75rem" onclick="copiarAnalise(${i})">📋 Copiar respostas</button><button class="btn-claro" style="padding:3px 9px;font-size:.75rem" onclick="zapAnalise(${i})">💬 WhatsApp</button><button class="btn-claro" style="padding:3px 9px;font-size:.75rem" onclick="marcarAnalise(${i})">${p.feita?'↩️ Voltar pra fila':'✅ Entregue'}</button></div>
+      </div>`).join('')+`</details>`;
+  }catch(e){ console.warn('analises',e); return ''; }
+}
+function textoAnalise(p){ const a=p.a; return `Pedido de análise de perfil — ${p.nome}\nInstagram: @${a.ig} (https://instagram.com/${a.ig})\nO que faz: ${a.faz||''}\nCidade: ${a.cidade||''}\nObjetivo: ${a.obj||''}\nQuanto posta: ${a.freq||''}\nMaior dificuldade: ${a.dif||''}\nClientes falam: ${a.lingua||''}\nObs: ${a.obs||''}\nWhatsApp: ${a.zap||''}`; }
+function copiarAnalise(i){ const p=(window._analPedidos||[])[i]; if(!p) return; try{ navigator.clipboard.writeText(textoAnalise(p)); }catch(e){} avisoTela('📋 Copiei as respostas de '+p.nome+'. É só colar pra Claude na conversa da 📱 App e a gente faz a análise juntas! 💜'); }
+function zapAnalise(i){ const p=(window._analPedidos||[])[i]; if(!p) return; const n=analZap(p.a.zap); if(!n){ avisoTela('Esse pedido está sem WhatsApp. 😕'); return; } const pn=String(p.nome||'').trim().split(/\s+/)[0]||''; window.open('https://wa.me/'+n+'?text='+encodeURIComponent('Oi, '+pn+'! Aqui é a Joice, do Postou 💜 A análise do seu Instagram (@'+p.a.ig+') ficou pronta! '),'_blank','noopener'); }
+function marcarAnalise(i){ const p=(window._analPedidos||[])[i]; if(!p) return; dados.analisesFeitas=dados.analisesFeitas||[]; const k=dados.analisesFeitas.indexOf(p.uid); if(k>=0) dados.analisesFeitas.splice(k,1); else dados.analisesFeitas.push(p.uid); agendarSalvar(); carregarDono(); }
 function blocoDesafio(f, hoje){
   const ds=(dados.desafios||[]).filter(d=>(!f||d.clienteId===f) && hoje<=isoSomaDias(d.inicio,27));
   return ds.map(d=>{
@@ -7116,6 +7183,7 @@ function importar(input){
 
 /* ---------- ASSISTENTE (chat de ajuda) ---------- */
 const BASE_CONHECIMENTO = [
+  {k:['analise do perfil','analise do meu perfil','analise gratis','análise grátis','analise do meu instagram','nota do meu perfil','avaliar meu perfil','meu perfil esta bom','por que nao cresco'], r:'🔍 Você ganha uma análise grátis do seu Instagram! Na aba 🏠 Hoje, no "Joy · Seu dia", toca em "🔍 Quero minha análise" e responde 8 perguntinhas (1 minuto). Quem olha é gente de verdade (a Joice, criadora do Postou 💜) e te manda no WhatsApp uma nota do perfil e 3 coisas pra melhorar já.'},
   {k:['sua vez','add yours','figurinha sua vez','como fazer o sua vez','moldura de natal','moldura do mes','moldura do mês'], r:'🖼️ A moldura do mês tá no post (botão "🖼️ Moldura do mês") e grátis pra qualquer pessoa em postou.app.br/moldura.html. Pro "Sua vez": salve a foto com a moldura → no Instagram crie o story com ela → toque nas figurinhas ☺ → "Sua vez" → escreva o tema (ex.: Sua foto de Natal 🎄) → figurinhas de novo → "Link" → postou.app.br/moldura.html → Publicar. Quem quiser entrar toca na sua figurinha e escolhe a foto dela. 💜'},
   {k:['texto no story','texto nos stories','dia 1 da viagem','dia da viagem','story bonito','story tela cheia','foto cortada no story','moldura no story'], r:'✍️ No 📸 Organizador de fotos, marque as ⭐ favoritas → "✈️ Joy posta por mim" → escolha 📱 Stories. Em "✍️ Texto bonito nos stories" eu coloco "Dia 1, Dia 2…" com o assunto embaixo (ou só o assunto no 1º). Cada foto vira story na tela toda, inteira e sem cortar ninguém — o fundo é a própria foto desfocadinha. Clica em "👀 Ver como fica" antes! 💜'},
   {k:['sincronizar agenda','sincronizar minha agenda','trazer agenda','trazer da minha agenda','importar agenda','importar contatos','google agenda','agenda do google','agenda do iphone','aniversario das amigas','aniversarios dos contatos','puxar aniversarios'], r:'📥 Vai no 📅 Calendário → "📥 Trazer da minha agenda". Lá eu explico como baixar o arquivo dos seus Contatos (aniversários + WhatsApp) e da sua Agenda (viagens, férias, compromissos), do Google ou do iPhone. Eu leio aqui no seu aparelho, te mostro o que achei e só trago o que você confirmar — sem duplicar. Depois eu te lembro no "Seu dia" e deixo o parabéns prontinho! 🎂💜'},
