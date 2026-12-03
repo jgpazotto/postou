@@ -60,14 +60,24 @@
     <input type="range" id="zoom" min="100" max="300" value="100">
     <button class="grande" id="salvar" style="margin-top:10px">📲 Salvar / compartilhar</button>
     <p class="dica" id="status"></p>
+    <a class="grande claro" href="instagram://story-camera" style="margin-top:8px;text-decoration:none">📸 Abrir o Instagram</a>
   </div>
   <div class="passo">
-    <h2>💜 Como entrar no "Sua vez"</h2>
+    <h2>🙋‍♀️ Entrar no "Sua vez" de uma amiga</h2>
     <ol>
-      <li>Salve a sua foto com a moldura (botão acima).</li>
-      <li>No Instagram, toque na figurinha <b>"Sua vez"</b> do story de quem te chamou.</li>
-      <li>Escolha a foto que você salvou e publique.</li>
-      <li>Marque as amigas pra elas entrarem também! 🎉</li>
+      <li>Faça a sua foto aqui e toque em <b>Salvar</b>.</li>
+      <li>No Instagram, abra o story da amiga e toque na figurinha <b>"Sua vez"</b> (em inglês: <i>Add Yours</i>).</li>
+      <li>Toque em <b>"Adicionar a sua"</b>, escolha a foto que você salvou e publique. Pronto! 🎉</li>
+    </ol>
+  </div>
+  <div class="passo">
+    <h2>✨ Começar a brincadeira no seu perfil</h2>
+    <ol>
+      <li>Faça a sua foto aqui e toque em <b>Salvar</b>.</li>
+      <li>No Instagram, crie um <b>story</b> com essa foto.</li>
+      <li>Toque no ícone de <b>figurinhas</b> (o quadradinho sorridente lá em cima) → <b>"Sua vez"</b> → escreva o tema, ex.: <i>Sua foto de Natal 🎄</i>.</li>
+      <li>Toque de novo nas figurinhas → <b>"Link"</b> → cole <b>postou.app.br/moldura.html</b> → escreva <i>Faça a sua moldura</i>.</li>
+      <li>Publique e marque 3 amigas. Quem tocar na figurinha entra na corrente! 💜</li>
     </ol>
     <p class="dica">Sua foto não sai do seu celular — tudo é feito aqui mesmo. 🔒</p>
   </div>
@@ -86,60 +96,52 @@ const MOLDURAS = [
 ];
 function moldurasDoMes(){ const m=new Date().getMonth()+1; const doMes=MOLDURAS.filter(x=>x.meses.includes(m) && x.meses.length<12); return { doMes, outras: MOLDURAS.filter(x=>!doMes.includes(x)) }; }
 function _rnd(seed){ let s=seed>>>0; return ()=>{ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
-/* desenha a moldura por cima do que já está no canvas (W×H). idioma: 'pt' | 'en' | 'sem' (sem texto) */
+/* desenha a moldura por cima do que já está no canvas (W×H). idioma: 'pt' | 'en' | 'sem' (sem texto)
+   💎 Versão elegante (03/12/2026, pedido da Joice): fio dourado duplo e fino, 1 enfeite delicado no topo, texto em serifa itálica — sem emoji. */
 function desenharMoldura(c, W, H, temaId, idioma){
   const t = MOLDURAS.find(x=>x.id===temaId); if(!t) return;
-  const u = Math.min(W,H), b = Math.round(u*0.065);           /* espessura da borda */
-  const r = _rnd(temaId.length*977 + 31);
-  const P = { natal:{a:'#b91c1c',b:'#166534',ouro:'#facc15',txt:'#fff'}, anonovo:{a:'#0f172a',b:'#1e3a8a',ouro:'#fbbf24',txt:'#fde68a'},
-              gratidao:{a:'#9a3412',b:'#b45309',ouro:'#fde68a',txt:'#fff7ed'}, aniversario:{a:'#7c3aed',b:'#ec4899',ouro:'#fde047',txt:'#fff'} }[temaId];
+  const u = Math.min(W,H), m = Math.round(u*0.04), alto = H/W > 1.5, temTxt = idioma!=='sem';
+  const P = { natal:{fundo:'15,61,46', ouro:'#e8c872', txt:'#fffaf0'}, anonovo:{fundo:'11,21,48', ouro:'#e8c872', txt:'#fffaf0'},
+              gratidao:{fundo:'74,36,12', ouro:'#e9b872', txt:'#fff7ed'}, aniversario:{fundo:'59,24,96', ouro:'#f3d27a', txt:'#ffffff'} }[temaId];
+  const hoje = new Date(), ano = hoje.getFullYear();
+  const sub = temaId==='natal' ? String(hoje.getMonth()===0 ? ano-1 : ano) : temaId==='anonovo' ? String(hoje.getMonth()===11 ? ano+1 : ano) : '';
   c.save();
-  /* borda com degradê */
-  const g = c.createLinearGradient(0,0,W,H); g.addColorStop(0,P.a); g.addColorStop(1,P.b);
-  c.fillStyle = g;
-  c.beginPath(); c.rect(0,0,W,H); c.rect(b,b,W-2*b,H-2*b); c.fill('evenodd');
-  /* fio dourado por dentro */
-  c.strokeStyle = P.ouro; c.lineWidth = Math.max(2, u*0.006); c.strokeRect(b, b, W-2*b, H-2*b);
-  const emoji = (ch, x, y, s, rot)=>{ c.save(); c.translate(x,y); c.rotate(rot||0); c.font = Math.round(s)+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(ch,0,0); c.restore(); };
-  const naBorda = (n, lista, tam)=>{ /* enfeites em cima da borda, uniformes */
-    const per = 2*(W+H), passo = per/n;
-    for(let i=0;i<n;i++){
-      let d = (i+0.5)*passo, x, y;
-      if(d < W){ x=d; y=b*0.5; } else if((d-=W) < H){ x=W-b*0.5; y=d; } else if((d-=H) < W){ x=W-d; y=H-b*0.5; } else { d-=W; x=b*0.5; y=H-d; }
-      emoji(lista[i%lista.length], x, y, tam*(0.85+r()*0.3), (r()-0.5)*0.6);
+  /* véu suave na cor do tema: embaixo (leitura do texto) e bem leve no topo */
+  const gH = H*(alto?0.36:0.42);
+  let g = c.createLinearGradient(0,H-gH,0,H); g.addColorStop(0,'rgba('+P.fundo+',0)'); g.addColorStop(1,'rgba('+P.fundo+','+(temTxt?0.72:0.35)+')'); c.fillStyle=g; c.fillRect(0,H-gH,W,gH);
+  g = c.createLinearGradient(0,0,0,H*0.14); g.addColorStop(0,'rgba('+P.fundo+',.35)'); g.addColorStop(1,'rgba('+P.fundo+',0)'); c.fillStyle=g; c.fillRect(0,0,W,H*0.14);
+  /* fio dourado duplo, com um vão no topo pro enfeite */
+  const lw = Math.max(1.5,u*0.0035), orn = u*0.033, gap = orn*1.7;
+  const linha = k=>{ const x0=m+k, y0=m+k, x1=W-m-k, y1=H-m-k; c.beginPath(); c.moveTo(W/2-gap,y0); c.lineTo(x0,y0); c.lineTo(x0,y1); c.lineTo(x1,y1); c.lineTo(x1,y0); c.lineTo(W/2+gap,y0); c.stroke(); };
+  c.strokeStyle=P.ouro; c.lineJoin='miter'; c.globalAlpha=0.95; c.lineWidth=lw; linha(0);
+  c.globalAlpha=0.5; c.lineWidth=lw*0.6; linha(u*0.012); c.globalAlpha=1;
+  c.fillStyle=P.ouro;
+  [[m,m],[W-m,m],[m,H-m],[W-m,H-m]].forEach(([x,y])=>{ c.beginPath(); c.arc(x,y,lw*1.8,0,Math.PI*2); c.fill(); });
+  /* 1 enfeite delicado no topo */
+  c.save(); c.translate(W/2, m); c.shadowColor='rgba(0,0,0,.25)'; c.shadowBlur=u*0.006;
+  const estrela=(n,R,r)=>{ c.beginPath(); for(let i=0;i<2*n;i++){ const a=-Math.PI/2+i*Math.PI/n, rr=i%2?r:R; c.lineTo(Math.cos(a)*rr, Math.sin(a)*rr); } c.closePath(); c.fill(); };
+  if(temaId==='natal') estrela(5, orn, orn*0.42);
+  else if(temaId==='anonovo'){ estrela(4, orn, orn*0.22); c.save(); c.translate(orn*1.05,-orn*0.55); estrela(4, orn*0.38, orn*0.09); c.restore(); }
+  else if(temaId==='gratidao'){ c.beginPath(); c.ellipse(0,0,orn*0.95,orn*0.4,-0.5,0,Math.PI*2); c.fill(); }
+  else { const s=orn*0.95; c.beginPath(); c.moveTo(0,s*0.55); c.bezierCurveTo(-s*1.15,-s*0.2,-s*0.5,-s*1.0,0,-s*0.38); c.bezierCurveTo(s*0.5,-s*1.0,s*1.15,-s*0.2,0,s*0.55); c.fill(); }
+  c.restore();
+  /* texto elegante */
+  if(temTxt){
+    const txt = idioma==='en' ? t.en : t.pt, serif='Georgia,"Times New Roman",serif';
+    let fs = Math.round(u*(alto?0.105:0.095));
+    do{ c.font='italic 600 '+fs+'px '+serif; fs-=2; } while(c.measureText(txt).width > W-2*m-u*0.12 && fs>u*0.04);
+    const yBase = alto ? H*0.80 : H - m - u*0.13;
+    c.textAlign='center'; c.textBaseline='alphabetic'; c.fillStyle=P.txt;
+    c.shadowColor='rgba(0,0,0,.35)'; c.shadowBlur=u*0.015; c.shadowOffsetY=u*0.003;
+    c.fillText(txt, W/2, yBase);
+    c.shadowBlur=0; c.shadowOffsetY=0;
+    c.fillStyle=P.ouro; c.fillRect(W/2-u*0.05, yBase+u*0.035, u*0.1, Math.max(1.5,u*0.0025));
+    if(sub){
+      const fs2=Math.round(u*0.03); c.font='500 '+fs2+'px "Helvetica Neue",Helvetica,Arial,sans-serif';
+      try{ c.letterSpacing=Math.round(u*0.008)+'px'; }catch(e){}
+      c.fillStyle=P.txt; c.globalAlpha=0.9; c.fillText(sub, W/2, yBase+u*0.035+fs2*1.7); c.globalAlpha=1;
+      try{ c.letterSpacing='0px'; }catch(e){}
     }
-  };
-  const cantos = (lista, tam)=>{ /* buquê de enfeites nos 4 cantos */
-    [[b*1.1,b*1.1],[W-b*1.1,b*1.1],[b*1.1,H-b*1.1],[W-b*1.1,H-b*1.1]].forEach(([x,y],k)=>{
-      emoji(lista[k%lista.length], x, y, tam, (r()-0.5)*0.5);
-      emoji(lista[(k+1)%lista.length], x+(x<W/2?1:-1)*tam*0.62, y+(y<H/2?1:-1)*tam*0.18, tam*0.62, (r()-0.5)*0.7);
-      emoji(lista[(k+2)%lista.length], x+(x<W/2?1:-1)*tam*0.15, y+(y<H/2?1:-1)*tam*0.62, tam*0.55, (r()-0.5)*0.7);
-    });
-  };
-  if(temaId==='natal'){
-    /* bolinhas penduradas no topo */
-    for(let i=0;i<7;i++){ const x = W*(0.2+i*0.1), fio = u*(0.04+ (i%3)*0.03); c.strokeStyle=P.ouro; c.lineWidth=Math.max(1,u*0.003); c.beginPath(); c.moveTo(x,b); c.lineTo(x,b+fio); c.stroke();
-      c.fillStyle = ['#dc2626','#facc15','#16a34a','#f8fafc'][i%4]; c.beginPath(); c.arc(x, b+fio+u*0.018, u*0.02, 0, Math.PI*2); c.fill(); }
-    naBorda(22, ['❄️','⭐'], b*0.8); cantos(['🎄','🎁','🎅'], u*0.13);
-  } else if(temaId==='anonovo'){
-    for(let i=0;i<60;i++){ const x=r()*W, y=r()*H; if(x>b*2.2 && x<W-b*2.2 && y>b*2.2 && y<H-b*2.2) continue; c.fillStyle=['#fbbf24','#f8fafc','#fde68a','#93c5fd'][i%4]; c.beginPath(); c.arc(x,y,u*(0.004+r()*0.006),0,Math.PI*2); c.fill(); }
-    naBorda(20, ['✨','⭐'], b*0.75); cantos(['🍾','🥂','🎉'], u*0.13);
-  } else if(temaId==='gratidao'){
-    naBorda(22, ['🍂','🍁'], b*0.85); cantos(['🌻','🍁','🥧'], u*0.13);
-  } else if(temaId==='aniversario'){
-    for(let i=0;i<50;i++){ const x=r()*W, y=r()*H; if(x>b*2 && x<W-b*2 && y>b*2 && y<H-b*2) continue; c.fillStyle=['#fde047','#f472b6','#60a5fa','#34d399','#fff'][i%5]; c.save(); c.translate(x,y); c.rotate(r()*3); c.fillRect(-u*0.008,-u*0.003,u*0.016,u*0.006); c.restore(); }
-    naBorda(18, ['🎈','🎉'], b*0.85); cantos(['🎈','🎂','🎁'], u*0.13);
-  }
-  /* faixa com o texto embaixo */
-  if(idioma!=='sem'){
-    const txt = idioma==='en' ? t.en : t.pt;
-    const fs = Math.round(u*0.075); c.font = '800 '+fs+'px "Trebuchet MS","Segoe UI",system-ui,sans-serif';
-    const tw = c.measureText(txt).width, ph = fs*1.45, pw = Math.min(W-2*b-u*0.04, tw + fs*1.4), px = (W-pw)/2, py = H - b - ph - u*0.03;
-    c.shadowColor='rgba(0,0,0,.35)'; c.shadowBlur=u*0.02;
-    const gf = c.createLinearGradient(px,0,px+pw,0); gf.addColorStop(0,P.a); gf.addColorStop(1,P.b); c.fillStyle = gf;
-    const rr = ph/2; c.beginPath(); c.moveTo(px+rr,py); c.arcTo(px+pw,py,px+pw,py+ph,rr); c.arcTo(px+pw,py+ph,px,py+ph,rr); c.arcTo(px,py+ph,px,py,rr); c.arcTo(px,py,px+pw,py,rr); c.closePath(); c.fill();
-    c.shadowBlur=0; c.strokeStyle=P.ouro; c.lineWidth=Math.max(2,u*0.005); c.stroke();
-    c.fillStyle = P.txt; c.textAlign='center'; c.textBaseline='middle'; c.fillText(txt, W/2, py+ph/2+fs*0.04, pw-fs*0.6);
   }
   c.restore();
 }
@@ -174,11 +176,10 @@ function desenharMoldura(c, W, H, temaId, idioma){
       c.fillStyle = '#fff'; c.font = '800 70px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('📷 Sua foto aqui', W/2, H/2);
     }
     desenharMoldura(c, W, H, st.tema, st.idioma);
-    /* crédito discreto (pílula pequena no rodapé) */
-    const u = Math.min(W,H), fs = Math.round(u*0.024); c.save(); c.font = '700 '+fs+'px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-    const txt = 'postou.app.br', tw = c.measureText(txt).width, ph = fs*1.5, pw = tw + fs*1.2, px = (W-pw)/2, py = H - u*0.065/2 - ph/2;
-    c.fillStyle = 'rgba(0,0,0,.35)'; const r = ph/2; c.beginPath(); c.moveTo(px+r,py); c.arcTo(px+pw,py,px+pw,py+ph,r); c.arcTo(px+pw,py+ph,px,py+ph,r); c.arcTo(px,py+ph,px,py,r); c.arcTo(px,py,px+pw,py,r); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.92)'; c.fillText(txt, W/2, py+ph/2); c.restore();
+    /* crédito discreto: assinatura pequena na margem de baixo */
+    const u = Math.min(W,H), fs = Math.round(u*0.019); c.save(); c.font = '500 '+fs+'px "Helvetica Neue",Helvetica,Arial,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+    try{ c.letterSpacing = Math.round(u*0.004)+'px'; }catch(e){}
+    c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText('postou.app.br', W/2, H - Math.round(u*0.04)/2); c.restore();
   }
 
   document.getElementById('arq').onchange = async e => {
