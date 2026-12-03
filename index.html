@@ -3592,9 +3592,59 @@ const MOLDURAS = [
 function moldurasDoMes(){ const m=new Date().getMonth()+1; const doMes=MOLDURAS.filter(x=>x.meses.includes(m) && x.meses.length<12); return { doMes, outras: MOLDURAS.filter(x=>!doMes.includes(x)) }; }
 function _rnd(seed){ let s=seed>>>0; return ()=>{ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
 /* desenha a moldura por cima do que já está no canvas (W×H). idioma: 'pt' | 'en' | 'sem' (sem texto)
-   💎 Versão elegante (03/12/2026, pedido da Joice): fio dourado duplo e fino, 1 enfeite delicado no topo, texto em serifa itálica — sem emoji. */
+   Estilos (03/12/2026, pedido da Joice): '🎉 festiva' (padrão: guirlanda, luzinhas, bolinhas, balões… tudo desenhado, sem emoji)
+   e '💎 elegante' (fio dourado fino). Os dois com texto em serifa itálica. Estilo vem de _molduraEstilo. */
+function enfeitesFestivos(c, W, H, temaId){
+  const u = Math.min(W,H), d = Math.round(u*0.045);
+  let sd = 7; const rnd = ()=> (sd = (sd*16807) % 2147483647) / 2147483647;
+  const a = W-2*d, b = H-2*d, per = 2*a + 2*b;
+  const pt = t => { t = ((t%per)+per)%per; if(t<a) return [d+t, d, 0]; t-=a; if(t<b) return [W-d, d+t, Math.PI/2]; t-=b; if(t<a) return [W-d-t, H-d, Math.PI]; t-=a; return [d, H-d-t, -Math.PI/2]; };
+  const fora = (x,y,r,o)=>[x - Math.sin(r)*o, y + Math.cos(r)*o];
+  const bola = (x,y,r,cor)=>{ const g=c.createRadialGradient(x-r*0.35,y-r*0.4,r*0.1,x,y,r); g.addColorStop(0,'rgba(255,255,255,.95)'); g.addColorStop(0.25,cor); g.addColorStop(1,cor); c.fillStyle=g; c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill(); };
+  const confete = (cores, passo, larg)=>{ for(let t=0;t<per;t+=u*passo){ const [x,y,r]=pt(t); const [cx,cy]=fora(x,y,r,(rnd()-0.5)*u*larg); c.save(); c.translate(cx,cy); c.rotate(rnd()*Math.PI); c.fillStyle=cores[(rnd()*cores.length)|0];
+      if(rnd()<0.35){ c.beginPath(); c.arc(0,0,u*0.0055,0,Math.PI*2); c.fill(); } else c.fillRect(-u*0.008,-u*0.0035,u*0.016,u*0.007); c.restore(); } };
+  const brilho = (x,y,R)=>{ c.beginPath(); for(let i=0;i<8;i++){ const an=-Math.PI/2+i*Math.PI/4, rr=i%2?R*0.22:R; c.lineTo(x+Math.cos(an)*rr, y+Math.sin(an)*rr); } c.closePath(); c.fill(); };
+  c.save(); c.lineCap='round';
+  if(temaId==='natal'){
+    const verdes=['#0f3d22','#14532d','#166534','#1f7a3f','#2f8f4e','#3a9d5d'];
+    for(let t=0;t<per;t+=u*0.007){ const [x,y]=pt(t); for(let k=0;k<4;k++){ const an=rnd()*Math.PI*2, len=u*(0.022+rnd()*0.027);
+      c.strokeStyle=verdes[(rnd()*verdes.length)|0]; c.lineWidth=Math.max(1,u*0.0034); c.beginPath(); c.moveTo(x,y); c.lineTo(x+Math.cos(an)*len, y+Math.sin(an)*len); c.stroke(); } }
+    c.strokeStyle='rgba(50,35,20,.75)'; c.lineWidth=Math.max(1,u*0.0018); c.beginPath();
+    for(let t=0;t<=per;t+=u*0.006){ const [x,y,r]=pt(t); const [px,py]=fora(x,y,r,Math.sin(t/(u*0.035))*u*0.013); if(t===0) c.moveTo(px,py); else c.lineTo(px,py); } c.stroke();
+    const luz=['#fde68a','#fca5a5','#fff7d6','#a7f3d0','#fcd34d']; let i=0;
+    for(let t=u*0.055*Math.PI/2; t<per; t+=u*0.035*Math.PI){ const [x,y,r]=pt(t); const [px,py]=fora(x,y,r,Math.sin(t/(u*0.035))*u*0.013);
+      const g=c.createRadialGradient(px,py,0,px,py,u*0.026); g.addColorStop(0,'rgba(255,225,140,.75)'); g.addColorStop(1,'rgba(255,225,140,0)'); c.fillStyle=g; c.beginPath(); c.arc(px,py,u*0.026,0,Math.PI*2); c.fill();
+      c.fillStyle=luz[i++%luz.length]; c.beginPath(); c.ellipse(px,py,u*0.0062,u*0.0085,r,0,Math.PI*2); c.fill(); }
+    const bolas=['#c81e1e','#d4a017','#f1f5f9','#9f1239','#e0b84a']; i=0;
+    for(let t=u*0.09; t<per; t+=u*0.14){ const [x,y,r]=pt(t); const [px,py]=fora(x,y,r,u*0.012); c.fillStyle='#caa64a'; c.fillRect(px-u*0.005,py-u*0.026,u*0.01,u*0.008); bola(px,py-u*0.002,u*0.019,bolas[i++%bolas.length]); }
+    const laco=(x,y,s)=>{ c.save(); c.translate(x,y); c.fillStyle='#c81e1e'; c.strokeStyle='#7f1d1d'; c.lineWidth=Math.max(1,s*0.05);
+      [[-1],[1]].forEach(([k])=>{ c.beginPath(); c.ellipse(k*s*0.55,-s*0.05,s*0.55,s*0.3,k*-0.35,0,Math.PI*2); c.fill(); c.stroke(); c.beginPath(); c.moveTo(k*s*0.08,s*0.08); c.quadraticCurveTo(k*s*0.35,s*0.6,k*s*0.5,s*1.0); c.lineTo(k*s*0.2,s*0.95); c.quadraticCurveTo(k*s*0.15,s*0.5,0,s*0.12); c.fill(); c.stroke(); });
+      c.beginPath(); c.arc(0,0,s*0.18,0,Math.PI*2); c.fill(); c.stroke(); c.restore(); };
+    laco(d, d, u*0.05); laco(W-d, d, u*0.05);
+    c.fillStyle='rgba(255,255,255,.85)'; for(let k=0;k<26;k++){ c.beginPath(); c.arc(d+rnd()*(W-2*d), d+u*0.05+rnd()*H*0.10, u*(0.002+rnd()*0.0035), 0, Math.PI*2); c.fill(); }
+  } else if(temaId==='anonovo'){
+    confete(['#e8c872','#f3e2a9','#e5e7eb','#f9a8d4','#fde68a','#cbd5e1'], 0.011, 0.075);
+    c.fillStyle='#f3d27a'; for(let t=u*0.07;t<per;t+=u*0.17){ const [x,y,r]=pt(t); const [px,py]=fora(x,y,r,(rnd()-0.5)*u*0.05); brilho(px,py,u*(0.012+rnd()*0.01)); }
+    const serp=(x,y,sx,sy,cor)=>{ c.strokeStyle=cor; c.lineWidth=Math.max(1.5,u*0.0045); c.beginPath(); c.moveTo(x,y); for(let k=1;k<=6;k++){ c.quadraticCurveTo(x+sx*u*(0.03*k-0.02)+sx*u*0.03*(k%2?1:-1), y+sy*u*0.028*k, x+sx*u*0.03*k, y+sy*u*0.028*k); } c.stroke(); };
+    [[d,d,1,1],[W-d,d,-1,1],[d,H-d,1,-1],[W-d,H-d,-1,-1]].forEach(([x,y,sx,sy])=>{ serp(x,y,sx,sy,'#e8c872'); serp(x,y,sx*0.6,sy*1.2,'#f9a8d4'); });
+  } else if(temaId==='aniversario'){
+    confete(['#f472b6','#a78bfa','#facc15','#34d399','#60a5fa','#fb7185'], 0.011, 0.075);
+    const balao=(x,y,cor,s)=>{ c.strokeStyle='rgba(80,60,90,.6)'; c.lineWidth=Math.max(1,u*0.0018); c.beginPath(); c.moveTo(x,y+s*1.2); c.bezierCurveTo(x-s*0.4,y+s*1.8,x+s*0.4,y+s*2.3,x,y+s*2.9); c.stroke();
+      const g=c.createRadialGradient(x-s*0.35,y-s*0.45,s*0.1,x,y,s*1.2); g.addColorStop(0,'rgba(255,255,255,.9)'); g.addColorStop(0.3,cor); g.addColorStop(1,cor); c.fillStyle=g; c.beginPath(); c.ellipse(x,y,s,s*1.2,0,0,Math.PI*2); c.fill();
+      c.fillStyle=cor; c.beginPath(); c.moveTo(x-s*0.15,y+s*1.28); c.lineTo(x+s*0.15,y+s*1.28); c.lineTo(x,y+s*1.15); c.fill(); };
+    const s=u*0.042; [[d+s*1.1,d+s*1.4,1],[W-d-s*1.1,d+s*1.4,-1]].forEach(([x,y,k])=>{ balao(x+k*s*1.5,y+s*0.6,'#a78bfa',s*0.9); balao(x,y,'#f472b6',s); balao(x+k*s*0.7,y+s*1.9,'#facc15',s*0.8); });
+  } else if(temaId==='gratidao'){
+    const folhas=['#b45309','#d97706','#ea580c','#b91c1c','#ca8a04','#9a3412'];
+    for(let t=0;t<per;t+=u*0.014){ const [x,y,r]=pt(t); const [px,py]=fora(x,y,r,(rnd()-0.5)*u*0.035); const s=u*(0.014+rnd()*0.01);
+      c.save(); c.translate(px,py); c.rotate(rnd()*Math.PI*2); c.fillStyle=folhas[(rnd()*folhas.length)|0]; c.beginPath(); c.moveTo(-s,0); c.quadraticCurveTo(0,-s*0.75,s,0); c.quadraticCurveTo(0,s*0.75,-s,0); c.fill();
+      c.strokeStyle='rgba(60,25,5,.35)'; c.lineWidth=Math.max(1,u*0.0012); c.beginPath(); c.moveTo(-s*0.9,0); c.lineTo(s*0.9,0); c.stroke(); c.restore(); }
+    c.fillStyle='#991b1b'; for(let t=u*0.05;t<per;t+=u*0.09){ const [x,y,r]=pt(t); const [px,py]=fora(x,y,r,u*0.01); for(let k=0;k<3;k++){ c.beginPath(); c.arc(px+(k-1)*u*0.008,py+(k%2)*u*0.006,u*0.0055,0,Math.PI*2); c.fill(); } }
+  }
+  c.restore();
+}
 function desenharMoldura(c, W, H, temaId, idioma){
   const t = MOLDURAS.find(x=>x.id===temaId); if(!t) return;
+  const festiva = (typeof _molduraEstilo==='undefined' ? 'festiva' : _molduraEstilo) !== 'elegante';
   const u = Math.min(W,H), m = Math.round(u*0.04), alto = H/W > 1.5, temTxt = idioma!=='sem';
   const P = { natal:{fundo:'15,61,46', ouro:'#e8c872', txt:'#fffaf0'}, anonovo:{fundo:'11,21,48', ouro:'#e8c872', txt:'#fffaf0'},
               gratidao:{fundo:'74,36,12', ouro:'#e9b872', txt:'#fff7ed'}, aniversario:{fundo:'59,24,96', ouro:'#f3d27a', txt:'#ffffff'} }[temaId];
@@ -3605,29 +3655,33 @@ function desenharMoldura(c, W, H, temaId, idioma){
   const gH = H*(alto?0.36:0.42);
   let g = c.createLinearGradient(0,H-gH,0,H); g.addColorStop(0,'rgba('+P.fundo+',0)'); g.addColorStop(1,'rgba('+P.fundo+','+(temTxt?0.72:0.35)+')'); c.fillStyle=g; c.fillRect(0,H-gH,W,gH);
   g = c.createLinearGradient(0,0,0,H*0.14); g.addColorStop(0,'rgba('+P.fundo+',.35)'); g.addColorStop(1,'rgba('+P.fundo+',0)'); c.fillStyle=g; c.fillRect(0,0,W,H*0.14);
-  /* fio dourado duplo, com um vão no topo pro enfeite */
-  const lw = Math.max(1.5,u*0.0035), orn = u*0.033, gap = orn*1.7;
-  const linha = k=>{ const x0=m+k, y0=m+k, x1=W-m-k, y1=H-m-k; c.beginPath(); c.moveTo(W/2-gap,y0); c.lineTo(x0,y0); c.lineTo(x0,y1); c.lineTo(x1,y1); c.lineTo(x1,y0); c.lineTo(W/2+gap,y0); c.stroke(); };
-  c.strokeStyle=P.ouro; c.lineJoin='miter'; c.globalAlpha=0.95; c.lineWidth=lw; linha(0);
-  c.globalAlpha=0.5; c.lineWidth=lw*0.6; linha(u*0.012); c.globalAlpha=1;
+  const lw = Math.max(1.5,u*0.0035), orn = u*0.033*(festiva?1.35:1), gap = orn*1.7;
+  if(festiva){ enfeitesFestivos(c, W, H, temaId); }
+  else {
+    /* fio dourado duplo, com um vão no topo pro enfeite */
+    const linha = k=>{ const x0=m+k, y0=m+k, x1=W-m-k, y1=H-m-k; c.beginPath(); c.moveTo(W/2-gap,y0); c.lineTo(x0,y0); c.lineTo(x0,y1); c.lineTo(x1,y1); c.lineTo(x1,y0); c.lineTo(W/2+gap,y0); c.stroke(); };
+    c.strokeStyle=P.ouro; c.lineJoin='miter'; c.globalAlpha=0.95; c.lineWidth=lw; linha(0);
+    c.globalAlpha=0.5; c.lineWidth=lw*0.6; linha(u*0.012); c.globalAlpha=1;
+    c.fillStyle=P.ouro;
+    [[m,m],[W-m,m],[m,H-m],[W-m,H-m]].forEach(([x,y])=>{ c.beginPath(); c.arc(x,y,lw*1.8,0,Math.PI*2); c.fill(); });
+  }
+  /* 1 enfeite no topo */
   c.fillStyle=P.ouro;
-  [[m,m],[W-m,m],[m,H-m],[W-m,H-m]].forEach(([x,y])=>{ c.beginPath(); c.arc(x,y,lw*1.8,0,Math.PI*2); c.fill(); });
-  /* 1 enfeite delicado no topo */
-  c.save(); c.translate(W/2, m); c.shadowColor='rgba(0,0,0,.25)'; c.shadowBlur=u*0.006;
+  c.save(); c.translate(W/2, festiva ? Math.round(u*0.045) : m); c.shadowColor='rgba(0,0,0,.3)'; c.shadowBlur=u*0.008;
   const estrela=(n,R,r)=>{ c.beginPath(); for(let i=0;i<2*n;i++){ const a=-Math.PI/2+i*Math.PI/n, rr=i%2?r:R; c.lineTo(Math.cos(a)*rr, Math.sin(a)*rr); } c.closePath(); c.fill(); };
   if(temaId==='natal') estrela(5, orn, orn*0.42);
   else if(temaId==='anonovo'){ estrela(4, orn, orn*0.22); c.save(); c.translate(orn*1.05,-orn*0.55); estrela(4, orn*0.38, orn*0.09); c.restore(); }
-  else if(temaId==='gratidao'){ c.beginPath(); c.ellipse(0,0,orn*0.95,orn*0.4,-0.5,0,Math.PI*2); c.fill(); }
+  else if(temaId==='gratidao'){ if(!festiva){ c.beginPath(); c.ellipse(0,0,orn*0.95,orn*0.4,-0.5,0,Math.PI*2); c.fill(); } }
   else { const s=orn*0.95; c.beginPath(); c.moveTo(0,s*0.55); c.bezierCurveTo(-s*1.15,-s*0.2,-s*0.5,-s*1.0,0,-s*0.38); c.bezierCurveTo(s*0.5,-s*1.0,s*1.15,-s*0.2,0,s*0.55); c.fill(); }
   c.restore();
   /* texto elegante */
   if(temTxt){
     const txt = idioma==='en' ? t.en : t.pt, serif='Georgia,"Times New Roman",serif';
     let fs = Math.round(u*(alto?0.105:0.095));
-    do{ c.font='italic 600 '+fs+'px '+serif; fs-=2; } while(c.measureText(txt).width > W-2*m-u*0.12 && fs>u*0.04);
-    const yBase = alto ? H*0.80 : H - m - u*0.13;
+    do{ c.font='italic 600 '+fs+'px '+serif; fs-=2; } while(c.measureText(txt).width > W-2*m-u*(festiva?0.2:0.12) && fs>u*0.04);
+    const yBase = alto ? H*0.80 : H - m - u*(festiva?0.17:0.13);
     c.textAlign='center'; c.textBaseline='alphabetic'; c.fillStyle=P.txt;
-    c.shadowColor='rgba(0,0,0,.35)'; c.shadowBlur=u*0.015; c.shadowOffsetY=u*0.003;
+    c.shadowColor='rgba(0,0,0,.4)'; c.shadowBlur=u*0.015; c.shadowOffsetY=u*0.003;
     c.fillText(txt, W/2, yBase);
     c.shadowBlur=0; c.shadowOffsetY=0;
     c.fillStyle=P.ouro; c.fillRect(W/2-u*0.05, yBase+u*0.035, u*0.1, Math.max(1.5,u*0.0025));
@@ -3642,13 +3696,15 @@ function desenharMoldura(c, W, H, temaId, idioma){
 }
 /* ---------- no editor de post ---------- */
 let _molduraIdioma = 'pt';
+let _molduraEstilo = 'festiva';
 function escolherMoldura(){
   const st=document.getElementById('mMidiaStatus'); if(!st) return;
   const { doMes, outras } = moldurasDoMes();
   const bt = (x)=>`<button type="button" class="btn-mini" style="margin:2px" onclick="porMoldura('${x.id}')">${x.nome}</button>`;
   const id = (k,t)=>`<button type="button" class="btn-mini" style="margin:2px;${_molduraIdioma===k?'outline:2px solid var(--g2)':''}" onclick="_molduraIdioma='${k}';escolherMoldura()">${t}</button>`;
+  const es = (k,t)=>`<button type="button" class="btn-mini" style="margin:2px;${_molduraEstilo===k?'outline:2px solid var(--g2)':''}" onclick="_molduraEstilo='${k}';escolherMoldura()">${t}</button>`;
   st.innerHTML = '🖼️ <b>Moldura do mês:</b> '+doMes.map(bt).join('')+(outras.length?'<br><span style="font-size:.78rem;color:var(--muted)">Outras:</span> '+outras.map(bt).join(''):'')
-    +'<br><span style="font-size:.78rem;color:var(--muted)">Texto:</span> '+id('pt','🇧🇷 Português')+id('en','🇺🇸 English')+id('sem','Sem texto')
+    +'<br><span style="font-size:.78rem;color:var(--muted)">Estilo:</span> '+es('festiva','🎉 Festiva')+es('elegante','💎 Elegante')+'<br><span style="font-size:.78rem;color:var(--muted)">Texto:</span> '+id('pt','🇧🇷 Português')+id('en','🇺🇸 English')+id('sem','Sem texto')
     +` <button type="button" class="btn-mini" style="margin:2px" onclick="alertaSuave('')">✕</button>`;
 }
 function _subirBlobMidia(blob, sufixo, tipo){
