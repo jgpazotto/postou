@@ -4620,6 +4620,16 @@ function joyCara(n,px){ px=px||30; const i=JOY_CARAS[n]||0; return `<span role="
 /* 🤖 SEU DIA (item 21) — resumo grátis por regras, no topo da aba Hoje */
 function seuDiaIr(id){ const el=document.getElementById(id); if(!el) return; el.scrollIntoView({behavior:'smooth',block:'start'}); el.style.transition='box-shadow .3s'; el.style.boxShadow='0 0 0 3px #ec4899'; el.style.borderRadius='12px'; setTimeout(()=>{ el.style.boxShadow=''; },1800); }
 function seuDiaNum(iso){ return new Date(parseInt(iso.slice(0,4)), parseInt(iso.slice(5,7))-1, parseInt(iso.slice(8,10))).getTime(); }
+/* 🔔 Avisos da Joy (fila de mágicas #3): parabéns pronto pro WhatsApp */
+function joyParabensTexto(c){ const n=String((c&&c.nome)||'').trim().split(/\s+/)[0]||''; return `Parabéns, ${n}! 🎂🎉 Que seu novo ano seja lindo, cheio de saúde, alegria e conquistas. Obrigada por fazer parte da minha história! 💜`; }
+function joyParabens(id){
+  const c=clientePorId(id); if(!c) return;
+  const txt=joyParabensTexto(c), num=String(c.zap||'').replace(/\D/g,'');
+  if(num.length>=8) window.open('https://wa.me/'+num+'?text='+encodeURIComponent(txt),'_blank','noopener');
+  else { try{ navigator.clipboard.writeText(txt); }catch(e){} avisoTela('📋 Mensagem de parabéns copiada! É só colar no WhatsApp ou no direct de '+(c.nome||'')+'. 💜\n(Dica: cadastre o WhatsApp dela na aba 👥 que da próxima vez eu já abro a conversa.)'); }
+  dados.niverOk=dados.niverOk||{}; dados.niverOk[c.id]=hojeISO().slice(0,4);
+  agendarSalvar(); try{ render(); }catch(e){}
+}
 function blocoSeuDia(f, hoje){
   try{
     const agora=new Date(), h=agora.getHours();
@@ -4669,9 +4679,25 @@ function blocoSeuDia(f, hoje){
     if(semArte.length) L.push(`🎬 <b>${semArte.length}</b> sem vídeo/arte (próximos 7 dias)`+bt('Ver',"seuDiaIr('hgEditar')"));
     if(semLeg.length) L.push(`✍️ <b>${semLeg.length}</b> sem legenda (próximos 3 dias)`+bt('✨ Fazer a 1ª',`abrirModalPost(${semLeg[0].id})`));
     if(nomesDev.length) L.push(`💰 Devendo: <b>${nomesDev.slice(0,3).map(n=>escapar(n)).join(', ')}</b>${nomesDev.length>3?' +'+(nomesDev.length-3):''} — ${dinheiro(totDev)}`+bt('Ver no Caixa',"trocarAba('caixa')"));
+    /* 🔔 Avisos da Joy: aniversário, compromissos de amanhã, contatos parados */
+    const amanha=isoSomaDias(hoje,1), anoAtual=hoje.slice(0,4), nivOk=dados.niverOk||{};
+    const cliOk=(dados.clientes||[]).filter(c=>(!f||c.id===f) && !c.arquivado);
+    const nivHoje=cliOk.filter(c=>c.aniversario && String(c.aniversario).slice(5)===hoje.slice(5));
+    const nivAmanha=cliOk.filter(c=>c.aniversario && String(c.aniversario).slice(5)===amanha.slice(5));
+    const nivFalta=nivHoje.filter(c=>nivOk[c.id]!==anoAtual);
+    nivHoje.forEach(c=>{ const feito=nivOk[c.id]===anoAtual;
+      L.push(`🎂 Hoje é aniversário de <b>${escapar(c.nome)}</b>!`+(feito?' <span style="color:#16a34a;font-size:.8rem">✅ parabéns enviado</span>':bt(c.zap?'📱 Mandar parabéns':'📋 Copiar parabéns',`joyParabens(${Number(c.id)||0})`))); });
+    if(nivAmanha.length) L.push(`🎈 Amanhã é aniversário de <b>${nivAmanha.slice(0,3).map(c=>escapar(c.nome)).join(', ')}</b>${nivAmanha.length>3?' +'+(nivAmanha.length-3):''} — já pensa num mimo! 🎁`);
+    const compAm=(dados.compromissos||[]).filter(x=>x.data===amanha && x.tipoCompromisso!=='pagamento' && (!f||x.clienteId===f)).sort((a,b)=>(a.hora||'99').localeCompare(b.hora||'99'));
+    if(compAm.length){ const p1=compAm[0], c1=p1.clienteId?clientePorId(p1.clienteId):null;
+      L.push(`📅 Amanhã: <b>${compAm.length}</b> ${pl(compAm.length,'compromisso','compromissos')} — o 1º: <b>${p1.hora?escapar(p1.hora)+' · ':''}${escapar(p1.titulo||(c1?c1.nome:''))}</b>`+bt('Ver',"trocarAba('calendario')")); }
+    const limLead=isoSomaDias(hoje,-3);
+    const leadsParados=f?[]:(dados.leads||[]).filter(l=>(l.st==='novo'||l.st==='chamei') && (l.quando||l.em) && (l.quando||l.em)<=limLead);
+    if(leadsParados.length) L.push(`🎯 <b>${leadsParados.length}</b> ${pl(leadsParados.length,'contato parado','contatos parados')} há 3 dias ou mais (${leadsParados.slice(0,2).map(l=>escapar(l.nome)).join(', ')}${leadsParados.length>2?'…':''})`+bt('Chamar de novo',"trocarAba('leads')"));
     if(usaCaixa) L.push(`💵 Caixa da semana: entrou <b>${dinheiro(entrou)}</b>${vem>0?` · vem aí <b>${dinheiro(vem)}</b> nos próximos 7 dias`:''}`);
     let dica;
     if(atras.length) dica='resolver os atrasados — publicar, mudar a data ou marcar ✅ Publicado.';
+    else if(nivFalta.length) dica=`mandar parabéns pra <b>${escapar(nivFalta[0].nome)}</b> — cliente lembrada é cliente fiel! 🎂`;
     else if(prox && !temMidia(prox)) dica=`subir o vídeo/arte de "<b>${escapar(prox.titulo||'')}</b>". 🎬`;
     else if(prox && prox.tipo!=='story' && !String(prox.legenda||'').trim()) dica=`a legenda de "<b>${escapar(prox.titulo||'')}</b>" — o ✨ Legenda mágica faz em 1 toque.`;
     else if(semArte.length) dica='adiantar as artes e vídeos da semana. 🎬';
@@ -6879,6 +6905,7 @@ function importar(input){
 
 /* ---------- ASSISTENTE (chat de ajuda) ---------- */
 const BASE_CONHECIMENTO = [
+  {k:['aniversario de cliente','niver de cliente','parabens pra cliente','lembrar aniversario','lembrete de aniversario','avisos da joy','lead parado','contato parado','compromisso de amanha'], r:'🔔 Eu te aviso tudo no "Joy · Seu dia" (aba 🏠 Hoje): 🎂 aniversário de cliente com a mensagem de parabéns prontinha (abre direto no WhatsApp se ela tiver o número cadastrado), 🎈 quem faz aniversário amanhã, 📅 os compromissos de amanhã e 🎯 os contatos do "Achar clientes" parados há 3 dias. Pra eu lembrar do aniversário, coloque a data na ficha da pessoa em 👥.'},
   {k:['horario livre','horarios livres','achar horario','encaixar','encaixe','vaga na agenda','tem vaga','agenda livre','buraco na agenda','marcar consulta','quando posso marcar','melhor dia pra marcar','qual horario esta livre','procedimento vai demorar'], r:'🔎 Achar horário livre: na aba 🏠 Hoje (em 📌 Compromissos) ou no 📅 Calendário (abrindo um dia) toque em 🔎 Achar horário livre. Escolha quanto tempo vai levar (ou o serviço — ex.: 3 horas), a partir de quando, e o Postou mostra os horários vagos da sua agenda, com ⭐ no dia mais tranquilo. Tocou no horário, já marca! 💜'},
   {k:['desenvolvedor ja esta ciente','desenvolvedor do aplicativo','ciente do problema','aplicativo desativado','app nao ativo','nao abre o facebook','nao conecta','nao consegui ativar','nao consigo ativar','nao consegui conectar','robo nao liga','robo nao conecta','reativado','convite de testador','testador','funcao de desenvolvedor','função de desenvolvedor','insuficiente','insufficient developer role','developer role'], r:'🧪 Se aparecer "Função de desenvolvedor é insuficiente" ou "o desenvolvedor do aplicativo já está ciente do problema", é porque o Postou ainda está em fase de testes na Meta e seu perfil precisa aceitar um convite. 1️⃣ Mande seu @ no direct do @postou.br pedindo o convite. 2️⃣ Abra instagram.com/accounts/manage_access (logado no seu @) → aba Convites de testador → Aceitar "Postou". 3️⃣ No Postou: aba 🤖 Robô → 🚀 Ligar meu robô (passo a passo). Pronto! 💜'},
   {k:['mensalidade','cobranca mensal','cobrar todo mes','vencimento','lembrar pagamento','quem falta pagar','imunidade','grupo de engajamento','cobrar cliente','cobrar no whatsapp'], r:'💰 Mensalidade com vencimento: cadastre cada pessoa em 👥 Usuários com o Valor, o Dia do pagamento e o WhatsApp. Perto do vencimento ela aparece na aba 🏠 Hoje em "💰 Pagamentos por vir" com o botão 📱 Lembrar (mensagem de cobrança gentil pronta no WhatsApp) e ✔ Recebido pra dar baixa no mês. Tudo cai no 💵 Caixa. 💜'},
