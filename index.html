@@ -2942,8 +2942,8 @@ async function sincronizarMetricasAuto(){
     metricasAuto = data;
     let mudou = false;
     dados.clientes.forEach(c=>{
-      if(!c.metaPageId) return;
-      const linhas = data.filter(r=>r.page_id===c.metaPageId);
+      const chaveM = c.metaPageId || c.igConta; if(!chaveM) return;
+      const linhas = data.filter(r=>String(r.page_id)===String(chaveM));
       if(!linhas.length) return;
       const porMes = {};
       linhas.forEach(r=>{ porMes[r.dia.slice(0,7)] = r; });   // fica a última leitura de cada mês
@@ -2961,8 +2961,8 @@ async function sincronizarMetricasAuto(){
   }catch(e){}
 }
 function resumoMetricaAuto(c){
-  if(!c || !c.metaPageId) return '';
-  const l = metricasAuto.filter(r=>r.page_id===c.metaPageId);
+  const chaveM = c && (c.metaPageId || c.igConta); if(!chaveM) return '';
+  const l = metricasAuto.filter(r=>String(r.page_id)===String(chaveM));
   if(!l.length) return `<div style="font-size:.8rem;background:var(--t1);border:1px solid var(--t1b);border-radius:10px;padding:7px 10px;margin:6px 0">🤖 A primeira anotação automática sai amanhã cedinho. 💜</div>`;
   const ult = l[l.length-1];
   const ref = l.slice().reverse().find(r=>diasEntreISO(r.dia, ult.dia)>=7) || l[0];
@@ -2980,7 +2980,7 @@ function abrirMetricas(id){
   const ymAtual = hojeISO().slice(0,7);
   abrirModal(`
     <h3>📈 Métricas — ${escapar(c.nome)}</h3>
-    <p style="font-size:.8rem;color:var(--muted)">${c.metaPageId?'🤖 Instagram e Facebook são anotados <b>sozinhos todo dia</b> pelo robô. As outras redes, anote 1x por mês.':'Anote 1x por mês os números de cada rede e acompanhe o crescimento.'}</p>${resumoMetricaAuto(c)}
+    <p style="font-size:.8rem;color:var(--muted)">${(c.metaPageId||c.igConta)?'🤖 Instagram e Facebook são anotados <b>sozinhos todo dia</b> pelo robô. As outras redes, anote 1x por mês.':'Anote 1x por mês os números de cada rede e acompanhe o crescimento.'}</p>${resumoMetricaAuto(c)}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
       <select id="metRede" style="width:auto">${tipos.map(t=>`<option value="${t}">${(REDES[t]||REDES.outra).nome}</option>`).join('')}</select>
       <input type="month" id="metMes" value="${ymAtual}" style="width:auto">
