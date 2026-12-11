@@ -4921,6 +4921,7 @@ function blocoSeuDia(f, hoje){
       <summary style="cursor:pointer;font-weight:800;color:var(--g1);font-size:.95rem">${seuDiaCara}Joy · Seu dia — ${oi}!${window._recadoJoy?`<div class="joy-fala" style="position:relative;margin:8px 0 2px 22px;padding:9px 12px;background:linear-gradient(135deg,var(--t1),var(--t2));border:1px solid var(--t1b);border-radius:4px 14px 14px 14px;font-weight:500;font-size:.9rem;color:#4b3a63;line-height:1.5">${window._recadoJoy}</div>`:''}</summary>
       <div style="font-size:.9rem;line-height:1.5;margin-top:8px;display:flex;flex-direction:column;gap:6px">${L.map(x=>'<div>'+x+'</div>').join('')}</div>
       <div style="margin-top:10px;padding:8px 10px;background:var(--t1);border-radius:10px;font-size:.88rem">👉 <b>Comece por:</b> ${dica}</div>
+      ${blocoAvisos()}
       ${blocoAnalise()}
       ${blocoDesafio(f, hoje)}
       <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn-claro" style="padding:5px 10px;font-size:.78rem" onclick="abrirRespostas()">💬 Respostas prontas</button><button class="btn-claro" style="padding:5px 10px;font-size:.78rem" onclick="abrirNaoSegue()">🔍 Quem não me segue</button><button class="btn-claro" style="padding:5px 10px;font-size:.78rem" onclick="abrirIndicar()">💌 Indicar uma amiga e ganhar prêmio</button></div>
@@ -5247,7 +5248,7 @@ function joyPostaPorMim(){
     <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Em qual perfil?</label>
     <select id="jpCli" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)">${perfis.map(c=>`<option value="${c.id}" ${f===c.id?'selected':''}>${escapar(c.nome)}</option>`).join('')}</select>
     <label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">Como postar?</label>
-    <select id="jpModo" onchange="document.getElementById('jpPassoBox').style.display=this.value==='story'?'none':'';document.getElementById('jpTextoBox').style.display=this.value==='story'?'':'none'" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="story">📱 Stories — todas no mesmo dia, uma por hora</option><option value="feed">📸 Feed — uma por dia, com legenda</option></select>
+    <select id="jpModo" onchange="document.getElementById('jpPassoBox').style.display=this.value==='story'?'none':'';document.getElementById('jpTextoBox').style.display=this.value==='story'?'':'none';document.getElementById('jpTesteBox').style.display=this.value==='story'?'none':'flex'" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="story">📱 Stories — todas no mesmo dia, uma por hora</option><option value="feed">📸 Feed — uma por dia, com legenda</option></select>
     <div id="jpTextoBox"><label style="display:block;font-weight:600;font-size:.85rem;margin-top:8px">✍️ Texto bonito nos stories</label>
     <select id="jpTexto" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="dia">📅 Dia 1, Dia 2… + o assunto</option><option value="assunto">✨ Só o assunto, no 1º story</option><option value="nada">🚫 Sem texto</option></select>
     <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><button type="button" class="btn-claro" style="padding:5px 10px;font-size:.8rem" onclick="jpPrevia()">👀 Ver como fica</button><span style="font-size:.76rem;color:var(--muted)">Foto inteira na tela toda, sem cortar ninguém.</span></div>
@@ -5258,6 +5259,7 @@ function joyPostaPorMim(){
       <div style="flex:1"><label style="display:block;font-weight:600;font-size:.85rem">Começa em</label><input type="date" id="jpIni" value="${amanha}" style="width:100%;box-sizing:border-box;padding:8px;border-radius:10px;border:1px solid var(--line)"></div>
       <div style="flex:1;display:none" id="jpPassoBox"><label style="display:block;font-weight:600;font-size:.85rem">Ritmo</label><select id="jpPasso" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line)"><option value="1">1 por dia</option><option value="2">dia sim, dia não</option><option value="3">a cada 3 dias</option></select></div>
     </div>
+    <label id="jpTesteBox" style="display:none;gap:8px;align-items:flex-start;font-size:.86rem;margin-top:10px;cursor:pointer;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:10px;padding:8px 10px"><input type="checkbox" id="jpTeste" checked style="width:18px;height:18px;flex:none;margin-top:1px"> <span>🧪 <b>Vídeos como reel de teste</b> — aparecem primeiro pra quem <b>ainda não te segue</b> (gente nova!). Se forem bem, o Instagram mostra pros seus seguidores sozinho.</span></label>
     <label style="display:flex;gap:8px;align-items:center;font-size:.86rem;margin-top:10px;cursor:pointer"><input type="checkbox" id="jpAuto" checked style="width:18px;height:18px"> 🤖 O robô publica sozinho (dá pra mudar qualquer post depois)</label>
     <div id="jpSt" style="font-size:.85rem;margin-top:8px;color:#b45309"></div>
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn-claro" onclick="document.getElementById('joyPostaTela').remove()">Agora não</button><button class="btn" id="jpGo" style="flex:1" onclick="joyPostaCriar()">✈️ Pode postar!</button></div>
@@ -5324,6 +5326,7 @@ async function joyPostaCriar(){
   const quando=i=>{ if(!story) return { data:isoSomaDias(ini,i*passo), hora:null }; const h0=(ini===hojeISO()?Math.max(9,new Date().getHours()+1):9)+i; const dia=Math.floor((h0-9)/13), h=9+((h0-9)%13); return { data:isoSomaDias(ini,dia), hora:String(h).padStart(2,'0')+':00' }; };
   const sel=orgItens.filter(x=>x.estrela && !x.nuvem).slice(0,14), redes=(c.redes||[]).map(r=>r.tipo);
   const modoTxt=story?((document.getElementById('jpTexto')||{}).value||'nada'):'nada';
+  const teste=!story && !!(document.getElementById('jpTeste')||{}).checked;
   bt.disabled=true; let feitos=0, falhas=0;
   for(let i=0;i<sel.length;i++){
     const it=sel[i]; st.style.color='var(--muted)'; st.textContent='⏳ Preparando '+(i+1)+' de '+sel.length+'… (vídeo pode levar 1 minutinho)';
@@ -5335,7 +5338,7 @@ async function joyPostaCriar(){
       const url=await motorSubirArq(arq), video=(arq.type||'').startsWith('video'), tipo=story?'story':(video?'reel':'foto'), q=quando(i);
       dados.posts.push({ id:novoId(), clienteId:c.id, redes:redes.slice(), legendas:{}, virarStory:false, data:q.data, hora:q.hora||horarioMagico(tipo), tipo,
         titulo:(story?'Story':(titulo||'Post da Joy'))+(story&&titulo?': '+titulo:'')+' '+(i+1)+'/'+sel.length, legenda:story?'':joyLegendaFoto(c, titulo, tipo), status:auto?'agendado':'aprovado', autoPublicar:auto,
-        midias:[{url, tipo:video?'video':'imagem', nome:arq.name||('joy-'+(i+1))}], obs:'✈️ Criado pela Joy (Organizador de fotos). Pode editar à vontade.' });
+        midias:[{url, tipo:video?'video':'imagem', nome:arq.name||('joy-'+(i+1))}], reelTeste:(teste&&video)?'auto':undefined, obs:'✈️ Criado pela Joy (Organizador de fotos).'+((teste&&video)?' 🧪 Reel de teste: aparece primeiro pra quem não te segue.':'')+' Pode editar à vontade.' });
       feitos++;
     }catch(e){ falhas++; }
   }
@@ -5411,6 +5414,34 @@ const ANAL_OBJ=['Vender mais','Conseguir clientes novos','Crescer seguidores','T
 const ANAL_FREQ=['Quase nunca','1 ou 2 vezes por semana','3 ou 4 vezes por semana','Todo dia'];
 const ANAL_DIF=['Não sei o que postar','Falta tempo','Vergonha de aparecer','Não sei escrever legenda','Escrever em inglês','Ninguém interage / não cresce','Não sei qual é o meu nicho'];
 function analZap(t){ const s=String(t||'').trim(), d=s.replace(/\D/g,''); if(!d) return ''; if(s.startsWith('+')) return d; if(d.length===10) return '1'+d; if(d.length===11) return '55'+d; return d; }
+/* 🔔 A Joy te chama (08/12): avisos no celular (Web Push) — o robô avisa.mjs manda 1 recadinho por dia */
+const VAPID_PUBLICA='BERKMCC-BoOgmG_IuReSJ6jWZmirarS6TCNG8KaCHe9zrGCC7n2KkOHJT1UexcngMrrjyTBjHPL0Vx6nXrtPzL4';
+function avisosSuportados(){ return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window); }
+function ehIphone(){ return /iPhone|iPad|iPod/i.test(navigator.userAgent||'') || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1); }
+function estaInstalado(){ try{ return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone===true; }catch(e){ return false; } }
+function blocoAvisos(){
+  try{
+    if(dados.avisosNaoQuero) return '';
+    if((dados.push||[]).length && typeof Notification!=='undefined' && Notification.permission==='granted') return '';
+    const caixa=(dentro)=>`<div style="margin-top:10px;padding:9px 11px;border:1px solid #ddd6fe;background:#f5f3ff;border-radius:10px;font-size:.86rem;line-height:1.45">${dentro} <a href="#" onclick="dados.avisosNaoQuero=true;tocar();return false" style="font-size:.76rem;color:var(--muted);margin-left:4px">agora não</a></div>`;
+    if(ehIphone() && !estaInstalado()) return caixa(`🔔 <b>Quer que eu te avise no celular?</b> No iPhone: abra o Postou no <b>Safari</b> → botão <b>Compartilhar</b> (quadradinho com seta) → <b>Adicionar à Tela de Início</b>. Depois abra pelo ícone do Postou e toque em "Ligar avisos". 💜`);
+    if(!avisosSuportados()) return '';
+    return caixa(`🔔 <b>Quer que eu te avise no celular?</b> Todo dia de manhã: posts do dia, aniversários e um cutucão se você sumir. 😉 <button class="btn" style="padding:5px 12px;font-size:.8rem;margin-left:4px" onclick="ligarAvisos()">🔔 Ligar avisos</button>`);
+  }catch(e){ return ''; }
+}
+function b64uParaU8(b){ const p='='.repeat((4-b.length%4)%4), r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from(r,c=>c.charCodeAt(0)); }
+async function ligarAvisos(){
+  try{
+    if(!avisosSuportados()){ avisoTela('Esse aparelho não aceita avisos do site. 😕 No iPhone, adicione o Postou à Tela de Início primeiro.'); return; }
+    const reg=await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){ avisoTela('Tudo bem! Se mudar de ideia, é só liberar as notificações do Postou nos Ajustes. 💜'); return; }
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub) sub=await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64uParaU8(VAPID_PUBLICA) });
+    const j=sub.toJSON(); dados.push=[...(dados.push||[]).filter(s=>s&&s.endpoint!==j.endpoint), j].slice(-3); dados.avisosDesligados=false; dados.avisosNaoQuero=false;
+    tocar(); avisoTela('🔔 Prontinho! A partir de amanhã eu te dou bom dia com o que tem pra hoje. 💜');
+  }catch(e){ avisoTela('Não consegui ligar os avisos agora. 😕 Tenta de novo daqui a pouco.'); }
+}
 function blocoAnalise(){
   try{
     if(typeof ehDono==='function' && ehDono()) return '';
@@ -5974,7 +6005,7 @@ function motorIr(p){
 }
 function motorMontarRoteiro(){
   const g=motorGanchos(), pts=motorPontos(), cta=motorCtas(motorNicho())[motor.gancho%3];
-  motor.roteiro=`🎬 GANCHO (primeiros 3 segundos):\n"${g[motor.gancho%g.length]}"\n\n📌 PONTO 1: ${pts[0]}\n📌 PONTO 2: ${pts[1]}\n📌 PONTO 3: ${pts[2]}\n\n📣 CHAMADA FINAL: "${cta}"\n\n💡 Dica: grave em pé, perto da janela (luz boa), até 30 segundos.`;
+  motor.roteiro=`🔑 CÓDIGO 3-2-1\n\n3️⃣ GANCHO (primeiros 3 segundos — escreva também NA TELA):\n"${g[motor.gancho%g.length]}"\n\n2️⃣ DUAS VIRADAS (curtinho, sem pausa):\n• ${pts[0]}\n• ${pts[1]}\n\n1️⃣ FINAL DE ENVIO:\n"${cta} E manda esse vídeo pra alguém que precisa ver isso! 💜"\n\n💡 20 a 40 segundos, em pé, perto da janela (luz boa). Corte toda pausa. Na legenda, a 1ª linha diz o assunto com as palavras que a pessoa buscaria. Vídeo novo? Poste como 🧪 reel de teste.`;
 }
 function motorOutroGancho(){ motorLerTela(); motor.gancho++; motorMontarRoteiro(); motorTela(); }
 function motorMontarSlides(){
@@ -7348,6 +7379,9 @@ JOY_MAPA.push({k:['tirar pausas','tirar as pausas','cortar pausas','cortar silen
 JOY_MAPA.push({k:['organizar fotos','organizador','fotos repetidas','muitas fotos','galeria','fotos da viagem','apagar fotos','escolher fotos','melhores fotos'], ir:'organizador', bt:'📸 Abrir o Organizador', r:'📸 O Organizador fica na aba 🏠 Hoje, no quadro "➕ Postar agora" (botão azul "Organizar fotos da viagem / evento"). Você escolhe um monte de fotos e vídeos e eu separo por dia e por momento, junto as repetidas, marco as tremidas e escuras e você escolhe as ⭐ favoritas pra virar post. Suas fotos não saem do seu aparelho enquanto você não escolher. 💜'});
 BASE_CONHECIMENTO.push(...JOY_MAPA);
 BASE_CONHECIMENTO.push({k:['o que vc faz','o que voce faz','quem e voce','quem e vc','quem e a joy','seu nome','qual seu nome','voce e quem','como voce pode me ajudar','como vc pode me ajudar','pra que voce serve','o que voce sabe','joy'], ir:'tour', bt:'🧭 Fazer o tour', r:'Eu sou a Joy, a comissária do Postou! ✈️💜 Meu trabalho é deixar a sua viagem pelas redes tranquila: 1) te mostro onde fica cada coisa no app (pergunte "onde fica…" — ex.: "onde fica o motor?"); 2) te ajudo a postar e agendar; 3) dou dicas de marketing: o que postar, melhor horário, hashtags, quanto cobrar; 4) todo dia deixo um recadinho e o seu resumo no "Joy · Seu dia", na aba 🏠 Hoje. Quer que eu te mostre o app tela por tela?'});
+BASE_CONHECIMENTO.push({k:['notificacao','notificações','notificacoes','aviso no celular','avisos','sininho','me avisa','me lembra','lembrete no celular'], r:'🔔 Eu te aviso no celular! No 🏠 Hoje, no quadro "Seu dia", toque em "🔔 Ligar avisos" e permita as notificações. No iPhone, antes: Safari → Compartilhar → Adicionar à Tela de Início, e abra o Postou pelo ícone. Todo dia de manhã eu te conto os posts do dia, os aniversários e te dou um cutucão se você sumir. 💜'});
+BASE_CONHECIMENTO.push({k:['codigo 3-2-1','3-2-1','321','viralizar','viralizacao','viralização','codigo de viralizacao','formula do video','roteiro de video'], ir:'motor', bt:'🚀 Abrir o Motor', r:'🔑 Código 3-2-1: 3️⃣ gancho nos 3 primeiros segundos (e escrito na tela) · 2️⃣ duas viradas curtinhas, sem pausa · 1️⃣ um final que dá vontade de mandar pra alguém ("Manda pra quem…"). No 🚀 Motor eu já monto o roteiro assim: você escreve a ideia e eu te dou gancho, viradas e final prontos pra gravar. 💜'});
+BASE_CONHECIMENTO.push({k:['reel de teste','reels de teste','trial reel','teste de reel','mais alcance','mais views','mais visualizacoes','alcance','codigo secreto','palavras ocultas','algoritmo'], ir:'organizador', bt:'📸 Abrir o Organizador', r:'🧪 Segredo de verdade (não tem palavra oculta, viu? 😉): 1) Reel de teste — no ✈️ Joy posta por mim, modo 📸 Feed, deixe marcado "🧪 Vídeos como reel de teste": eles aparecem primeiro pra quem ainda não te segue. 2) Gancho nos 3 primeiros segundos + texto na tela (o Instagram lê o texto do vídeo). 3) Palavras que a pessoa buscaria logo na 1ª frase da legenda e no máximo 5 hashtags. 4) Final que dá vontade de mandar pra alguém — envio por DM é o sinal que mais leva pra gente nova. 5) Vídeo original: repostar o MESMO vídeo que já saiu no perfil rende pouco; dê uma nova versão (outro corte, outro começo). 💜'});
 BASE_CONHECIMENTO.push({k:['posta pra mim','posta por mim','postar por mim','tenho vergonha','preguica de postar','nao gosto de aparecer','postar automatico','postar sozinho','fotos da viagem'], ir:'organizador', bt:'📸 Abrir o Organizador', r:'✈️ Deixa comigo! No 📸 Organizar fotos da viagem / evento (aba Hoje) você escolhe as fotos, marca as ⭐ favoritas e toca em "✈️ Joy posta por mim": eu coloco 1 por dia no calendário, com legenda, hashtags e horário, e o robô publica sozinho. Você não precisa aparecer nem escrever nada. 😉💜'});
 BASE_CONHECIMENTO.push({k:['achar clientes','cacar clientes','caca clientes','encontrar clientes','procurar clientes','leads','lead','clientes novos','novos clientes','pedindo indicacao','prospeccao','prospectar'], ir:'leads', bt:'🎯 Achar clientes', r:'🎯 Na aba "🎯 Achar clientes" você escolhe o seu nicho e a cidade, e eu monto as buscas prontas (Facebook, grupos, Google, Instagram) onde tem gente PEDINDO indicação do que você faz. Ainda te dou a mensagem pronta pra mandar e uma listinha pra acompanhar cada contato até virar cliente. 💜'});
 /* 💬 papo do dia a dia da Joy (ensinado 01/12) — fica no fim pra perguntas do app ganharem no empate */
