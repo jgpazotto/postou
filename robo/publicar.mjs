@@ -495,7 +495,8 @@ async function esperarThreads(id, tk, maxSeg = 300) {
 function midiasDoPost(p) {
   const lista = Array.isArray(p.midias) && p.midias.length ? p.midias
     : (p.midiaUrl ? [{ url: p.midiaUrl, tipo: p.midiaTipo || 'imagem' }] : []);
-  return lista.filter(m => m && m.url);
+  // 🎬 vídeo grande que não conseguiu ser juntado: não publica só o 1º pedaço
+  return lista.filter(m => m && m.url && !(Array.isArray(m.partes) && m.partes.length));
 }
 // 📱 story: usa a versão em pé (9:16) que o site montou, se for da mesma arte
 function midiaDoStory(p) {
@@ -701,10 +702,22 @@ async function prepararVideos(p, userId) {
   for (const m of p.midias) {
     const cortes = (m && Array.isArray(m.cortes)) ? m.cortes.filter(c => Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1]) && c[1] > c[0]).slice(0, 200) : [];
     const moldura = (m && typeof m.moldura === 'string' && /^https:\/\//.test(m.moldura)) ? m.moldura : '';
-    if (!m || m.tipo !== 'video' || (!/^postou-reels-/.test(m.nome || '') && !cortes.length && !moldura)) continue;
+    const partes = (m && Array.isArray(m.partes)) ? m.partes.filter(u => typeof u === 'string' && /^https:\/\//.test(u)).slice(0, 40) : [];
+    if (!m || m.tipo !== 'video' || (!/^postou-reels-/.test(m.nome || '') && !cortes.length && !moldura && !partes.length)) continue;
     const pasta = mkdtempSync(join(tmpdir(), 'reel-')), ent = join(pasta, 'entrada'), sai = join(pasta, 'saida.mp4');
-    const r = await fetch(m.url); if (!r.ok) throw new Error('não baixei o vídeo (' + r.status + ')');
-    writeFileSync(ent, Buffer.from(await r.arrayBuffer()));
+    if (partes.length) {
+      // 🎬 vídeo GRANDE: o site subiu em pedaços (limite de 48 MB por arquivo); aqui junta tudo de volta
+      log('   🎬 vídeo grande: juntando ' + partes.length + ' pedaços');
+      const bufs = [];
+      for (const [i, u] of partes.entries()) {
+        const rp = await fetch(u); if (!rp.ok) throw new Error('não baixei o pedaço ' + (i + 1) + ' do vídeo (' + rp.status + ')');
+        bufs.push(Buffer.from(await rp.arrayBuffer()));
+      }
+      writeFileSync(ent, Buffer.concat(bufs));
+    } else {
+      const r = await fetch(m.url); if (!r.ok) throw new Error('não baixei o vídeo (' + r.status + ')');
+      writeFileSync(ent, Buffer.from(await r.arrayBuffer()));
+    }
     try { execFileSync('ffprobe', ['-version'], { stdio: 'ignore' }); }
     catch { log('   📦 instalando o ffmpeg (só quando precisa)…'); execFileSync('bash', ['-c', 'sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg'], { stdio: 'ignore' }); }
     const codecs = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', ent]).toString();
@@ -725,8 +738,25 @@ async function prepararVideos(p, userId) {
       if (cortes.length) filtros.push('-af', `aselect='${sel}',asetpts=N/SR/TB`);
       log('   🖼️ colocando a moldura do mês' + (m.molduraTema ? ' (' + m.molduraTema + ')' : ''));
     }
-    execFileSync('ffmpeg', ['-y', '-v', 'error', ...entradas, ...filtros, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', '30',
+    // 📏 vídeo grande: diminui pra no máx. 1080 no lado menor e calcula a qualidade pra caber em ~44 MB
+    let qualidade = ['-crf', '21'];
+    if (partes.length) {
+      const escala = "scale='if(lt(iw,ih),min(1080,iw),-2)':'if(lt(iw,ih),-2,min(1080,ih))'";
+      if (!moldura) {
+        const iv = filtros.indexOf('-vf');
+        if (iv >= 0) filtros[iv + 1] += ',' + escala; else filtros.push('-vf', escala);
+      }
+      let dur = 0; try { dur = parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', ent]).toString()) || 0; } catch {}
+      if (cortes.length) dur = Math.min(dur || 1e9, cortes.reduce((s, [a, b]) => s + (b - a), 0));
+      const kb = Math.max(700, Math.min(6000, Math.floor((44 * 8 * 1024) / Math.max(dur, 1)) - 170));
+      qualidade = ['-b:v', kb + 'k', '-maxrate', kb + 'k', '-bufsize', (2 * kb) + 'k'];
+      log('   📏 ' + Math.round(dur) + ' s → ' + kb + ' kbps pra caber no limite');
+    }
+    execFileSync('ffmpeg', ['-y', '-v', 'error', ...entradas, ...filtros, '-c:v', 'libx264', '-preset', 'veryfast', ...qualidade, '-pix_fmt', 'yuv420p', '-r', '30',
       '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-movflags', '+faststart', sai]);
+    const tam = readFileSync(sai).length;
+    if (tam > 48 * 1024 * 1024) throw new Error('o vídeo ficou com ' + Math.round(tam / 1048576) + ' MB mesmo depois de diminuir (máx. 48 MB) — corte um pedaço');
+    if (partes.length) { m.partesOriginais = partes; delete m.partes; }
     if (cortes.length) delete m.cortes;
     if (moldura) { m.semMolduraVideo = m.url; delete m.moldura; }
     const caminho = userId + '/reels-ig-' + Date.now() + '.mp4';
@@ -879,6 +909,7 @@ async function main() {
         log(`➡️ ${rede} · "${p.titulo}" (${p.data} ${p.hora || ''}) · ${cliR.nome || '?'}`);
         if (SECO) { total++; continue; }
         if (!p._videosProntos) { p._videosProntos = true; try { await prepararVideos(p, row.user_id); } catch (e) { log('   ⚠️ não consegui converter o vídeo:', e.message); } }
+        if ((p.midias || []).some(m => m && Array.isArray(m.partes) && m.partes.length)) { log('   ⏸ vídeo grande ainda não ficou pronto — tento de novo na próxima rodada'); continue; }
         // trava: registra "publicando" antes (unique impede duplicado)
         const trava = await sb('publicacoes', { method: 'POST', headers: { Prefer: 'return=minimal' },
           body: JSON.stringify({ user_id: row.user_id, post_id: p.id, rede, status: 'publicando' }) });
