@@ -7776,6 +7776,7 @@ function acharPausas(dados, taxa, opc){
 async function tirarPausas(i){
   const m = midiasTemp[i]; if(!m || m.tipo!=='video') return;
   const st = document.getElementById('mMidiaStatus');
+  if(m.partes && m.partes.length){ if(st) st.innerHTML='🎬 Esse vídeo é grande (subiu em pedaços): o ✂️ tirar pausas ainda não funciona nele. Corte no Edits/CapCut ou exporte em 1080p 💜'; return; }
   if(m.cortes){ delete m.cortes; delete m.cortesInfo; desenharMidias(); if(st) st.innerHTML='↩️ Pausas de volta: o vídeo sai inteiro.'; return; }
   if(st) st.innerHTML = '✂️ Ouvindo o vídeo pra achar as pausas… (vídeo longo pode levar uns segundinhos)';
   try{
@@ -8416,7 +8417,29 @@ async function enviarMidiasDe(input, arquivos, sessao, chave){
   for(let [i,f] of arquivos.entries()){
     const ch = chave(f);
     f = await paraJpeg(f);
-    if((f.type||'').startsWith('video') && f.size > LIMITE_MIDIA) f = await comprimirVideo(f, st);
+    if((f.type||'').startsWith('video') && f.size > LIMITE_MIDIA){
+      /* 🎬 vídeo GRANDE: sobe em pedaços de 45 MB (rápido, sem esperar); o robô junta e deixa leve na hora de postar */
+      if(f.size > 1500*1048576){ if(st) st.innerHTML='⚠️ "'+f.name+'" é grande demais ('+Math.round(f.size/1048576)+' MB, máx. 1,5 GB). Exporte em <b>1080p</b> no Edits/CapCut 💜'; continue; }
+      const PED = 45*1048576, n = Math.ceil(f.size/PED), extG = ((f.name||'').split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
+      const base = usuarioId+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'-grande';
+      const partes = []; let falhou = '';
+      for(let k=0;k<n;k++){
+        if(st) st.textContent = '⏳ Vídeo grande ('+Math.round(f.size/1048576)+' MB): enviando parte '+(k+1)+' de '+n+'… deixe esta tela aberta 💜';
+        const pedaco = f.slice(k*PED, Math.min(f.size,(k+1)*PED), f.type||'video/mp4');
+        const cam = base+'-p'+(k+1)+'.'+extG;
+        let erro = null;
+        for(let tent=0;tent<3;tent++){ ({ error:erro } = await sb.storage.from('midias').upload(cam, pedaco, { contentType: f.type||'video/mp4', upsert:false })); if(erro && /exist|duplicate/i.test(erro.message||'')) erro = null; if(!erro) break; await new Promise(r=>setTimeout(r,2000*(tent+1))); }
+        if(erro){ falhou = erro.message||'erro'; break; }
+        partes.push(sb.storage.from('midias').getPublicUrl(cam).data.publicUrl);
+      }
+      if(falhou){ if(st) st.textContent='⚠️ Não consegui enviar o vídeo grande: '+falhou+'. Tente de novo 💜'; continue; }
+      if(sessao!==midiaSessao) continue;
+      if(midiasTemp.some(m=>m.chave===ch)) continue;
+      midiasTemp.push({ url:partes[0], tipo:'video', nome:f.name, chave:ch, partes, grandeMB: Math.round(f.size/1048576) });
+      okUp++; desenharMidias();
+      if(st) st.innerHTML = '✅ Vídeo grande guardado! O robô junta e deixa ele leve na hora de postar (a prévia aqui mostra só o começo). 💜';
+      continue;
+    }
     if(f.size > LIMITE_MIDIA){ if(st) st.innerHTML='⚠️ "'+f.name+'" ficou grande demais pra subir ('+Math.round(f.size/1048576)+' MB, máx. 48 MB).<br>Dica: no Edits/CapCut, exporte em <b>1080p</b> (não 4K) ou corte um pedacinho. 💜'; continue; }
     if(st) st.textContent = '⏳ Enviando '+(i+1)+' de '+arquivos.length+'… (vídeo pode levar 1 minutinho)';
     const prev=document.getElementById('mMidiasPrev'); let ph=null;
