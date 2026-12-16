@@ -19,7 +19,10 @@ const IG_APP_ID = process.env.IG_APP_ID || '1039348538855189';
 const IG_APP_SECRET = process.env.IG_APP_SECRET || '';  // "Chave secreta do app do Instagram" (Meta → Instagram → Login da empresa)
 const JANELA_HORAS = 12;           // publica posts cujo horário passou há no máximo 12h (o GitHub às vezes atrasa o agendamento)
 const FUSO_PADRAO = 'America/Sao_Paulo';
-const REDES_AUTO = ['instagram', 'facebook', 'threads', 'youtube'];
+const REDES_AUTO = ['instagram', 'facebook', 'threads', 'youtube', 'tiktok'];
+// 🎵 TikTok (app "Postou" da JG Pazotto LLC no developers.tiktok.com — modo Sandbox por enquanto)
+const TT_KEY = process.env.TIKTOK_CLIENT_KEY || '';
+const TT_SECRET = process.env.TIKTOK_CLIENT_SECRET || '';
 // ▶️ YouTube (Google Cloud projeto "postou-robo", conta jgpazotto@gmail.com)
 const YT_CLIENT_ID = process.env.YT_CLIENT_ID || '99506954223-d7ucttpdj5n86bk2d6jlifi7vj79g7d8.apps.googleusercontent.com';
 const YT_CLIENT_SECRET = process.env.YT_CLIENT_SECRET || '';
@@ -150,6 +153,7 @@ async function conexoesInstagram() {
   for (const c of r.body || []) {
     if (!c.code || SECO) continue;
     if (String(c.code).startsWith('th:')) { await trocarCodigoThreads(c); continue; }
+    if (String(c.code).startsWith('tt:')) { if (TT_SECRET) await trocarCodigoTikTok(c); else log('⏸ TikTok esperando os segredos TIKTOK_CLIENT_KEY/SECRET'); continue; }
     if (String(c.code).startsWith('yt:')) { if (YT_CLIENT_SECRET) await trocarCodigoYouTube(c); else log('⏸ YouTube esperando o segredo YT_CLIENT_SECRET'); continue; }
     try {
       log('📸 trocando o código do Instagram de', c.user_id);
@@ -207,6 +211,68 @@ async function conexoesInstagram() {
     mapa.get(c.user_id).push(c);
   }
   return mapa;
+}
+
+// ---------------------------------------------------------------- 🎵 TikTok
+// Login Kit (user.info.basic) + Content Posting API (video.upload): o vídeo vai pra CAIXA do TikTok da pessoa
+// como rascunho; ela abre o app e toca em publicar. A chave de longo prazo (refresh, 1 ano) fica em conexoes_ig.token.
+async function ttToken(params) {
+  const r = await fetch('https://open.tiktokapis.com/v2/oauth/token/', { method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Cache-Control': 'no-cache' },
+    body: new URLSearchParams({ client_key: TT_KEY, client_secret: TT_SECRET, ...params }).toString() });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error || !j.access_token) throw new Error('TikTok: ' + (j.error_description || j.error || ('HTTP ' + r.status)));
+  return j;
+}
+async function trocarCodigoTikTok(c) {
+  const agora = new Date().toISOString();
+  try {
+    if (!TT_KEY || !TT_SECRET) throw new Error('faltam os segredos TIKTOK_CLIENT_KEY e TIKTOK_CLIENT_SECRET no GitHub');
+    log('🎵 trocando o código do TikTok de', c.user_id);
+    const t = await ttToken({ code: String(c.code).slice(3), grant_type: 'authorization_code', redirect_uri: REDIRECT_IG });
+    let nome = '';
+    try {
+      const u = await fetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name', { headers: { Authorization: 'Bearer ' + t.access_token } });
+      const uj = await u.json(); nome = (uj.data && uj.data.user && uj.data.user.display_name) || '';
+    } catch {}
+    await sb(`conexoes_ig?user_id=eq.${c.user_id}&ig_id=eq.tt:${t.open_id}&id=neq.${c.id}`, { method: 'DELETE' });
+    const linha = { token: t.refresh_token, ig_id: 'tt:' + t.open_id, username: nome || 'TikTok', api: 'tiktok',
+      expira_em: new Date(Date.now() + (t.refresh_expires_in || 31536000) * 1000).toISOString(), code: null, erro: null, atualizado: agora };
+    await sb('conexoes_ig?id=eq.' + c.id, { method: 'PATCH', body: JSON.stringify(linha) });
+    Object.assign(c, linha);
+    log('   ✅ TikTok ligado: ' + linha.username);
+  } catch (e) {
+    log('   ❌ TikTok', e.message);
+    await sb('conexoes_ig?id=eq.' + c.id, { method: 'PATCH', body: JSON.stringify({ code: null, api: 'tiktok', erro: 'Conecte o TikTok de novo: ' + e.message, atualizado: agora }) });
+    c.code = null; c.erro = e.message; c.api = 'tiktok';
+  }
+}
+async function publicarTikTok(p, conta) {
+  if (!TT_KEY || !TT_SECRET) throw new Error('faltam os segredos do TikTok no GitHub');
+  const video = midiasDoPost(p).find(m => m.tipo === 'video' || /\.(mp4|mov)(\?|$)/i.test(m.url));
+  if (!video) throw new Error('TikTok só recebe vídeo por aqui — esse post não tem vídeo');
+  const t = await ttToken({ grant_type: 'refresh_token', refresh_token: conta.token });
+  if (t.refresh_token && t.refresh_token !== conta.token) { // o TikTok pode trocar a chave longa: guarda a nova
+    await sb('conexoes_ig?id=eq.' + conta.id, { method: 'PATCH', body: JSON.stringify({ token: t.refresh_token, atualizado: new Date().toISOString() }) });
+    conta.token = t.refresh_token;
+  }
+  const v = await fetch(video.url); if (!v.ok) throw new Error('não consegui baixar o vídeo (' + v.status + ')');
+  const bytes = Buffer.from(await v.arrayBuffer()), tam = bytes.length;
+  // pedaços: até 64 MB vai inteiro; acima, pedaços de 10 MB (o último leva o resto)
+  const PED = tam <= 64 * 1048576 ? tam : 10 * 1048576, total = tam <= 64 * 1048576 ? 1 : Math.floor(tam / PED);
+  const ini = await fetch('https://open.tiktokapis.com/v2/post/publish/inbox/video/init/', { method: 'POST',
+    headers: { Authorization: 'Bearer ' + t.access_token, 'Content-Type': 'application/json; charset=UTF-8' },
+    body: JSON.stringify({ source_info: { source: 'FILE_UPLOAD', video_size: tam, chunk_size: PED, total_chunk_count: total } }) });
+  const ij = await ini.json().catch(() => ({}));
+  const err = ij.error && ij.error.code && ij.error.code !== 'ok' ? ij.error : null;
+  if (!ini.ok || err || !ij.data || !ij.data.upload_url) throw new Error('TikTok: ' + ((err && (err.message || err.code)) || ('HTTP ' + ini.status)));
+  for (let i = 0; i < total; i++) {
+    const a = i * PED, b = i === total - 1 ? tam : a + PED;
+    const up = await fetch(ij.data.upload_url, { method: 'PUT',
+      headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(b - a), 'Content-Range': `bytes ${a}-${b - 1}/${tam}` }, body: bytes.subarray(a, b) });
+    if (!up.ok) throw new Error('TikTok recusou o envio do vídeo (parte ' + (i + 1) + ', HTTP ' + up.status + ')');
+  }
+  return { id: ij.data.publish_id, aviso: 'chegou na caixa do TikTok — abra o app e toque em publicar' };
 }
 
 // ---------------------------------------------------------------- ▶️ YouTube
@@ -271,7 +337,7 @@ async function publicarYouTube(p, conta) {
 function contaDoPerfil(cli, con, igs) {
   const pg = (con.paginas || []).find(p => p.id === cli.metaPageId && p.ig_id);
   if (pg) return { ig_id: pg.ig_id, token: pg.token, base: '', username: pg.ig_user || null };
-  const a = cli.igConta ? igs.find(x => x.api !== 'threads' && x.api !== 'youtube' && x.ig_id === cli.igConta) : null;
+  const a = cli.igConta ? igs.find(x => x.api !== 'threads' && x.api !== 'youtube' && x.api !== 'tiktok' && x.ig_id === cli.igConta) : null;
   if (a) return { ig_id: a.ig_id, token: a.token, base: a.api === 'ig' ? GRAPH_IG : '', username: a.username || null };
   return null;
 }
@@ -902,9 +968,11 @@ async function main() {
         if (rede === 'threads' && !contaTH) { continue; } // perfil sem Threads ligado: fica manual
         const contaYT = rede === 'youtube' ? igsDoUsuario.find(a => a.api === 'youtube' && a.ig_id === cliR.ytConta) : null;
         if (rede === 'youtube' && !contaYT) { continue; } // perfil sem YouTube ligado: fica manual
+        const contaTT = rede === 'tiktok' ? igsDoUsuario.find(a => a.api === 'tiktok' && a.ig_id === cliR.ttConta) : null;
+        if (rede === 'tiktok' && !contaTT) { continue; } // perfil sem TikTok ligado: fica manual
         const pagina = (con.paginas || []).find(pg => pg.id === cliR.metaPageId) || null;
-        const contaIG = !pagina && cliR.igConta ? igsDoUsuario.find(a => a.api !== 'threads' && a.api !== 'youtube' && a.ig_id === cliR.igConta) : null;
-        if (!contaYT && storyOutro && !pagina && !contaIG) { log(`   ⏭ ${cliR.nome}: sem Instagram ligado — story extra fica manual`); continue; }
+        const contaIG = !pagina && cliR.igConta ? igsDoUsuario.find(a => a.api !== 'threads' && a.api !== 'youtube' && a.api !== 'tiktok' && a.ig_id === cliR.igConta) : null;
+        if (!contaYT && !contaTT && storyOutro && !pagina && !contaIG) { log(`   ⏭ ${cliR.nome}: sem Instagram ligado — story extra fica manual`); continue; }
         if (!pagina && contaIG && rede === 'facebook') { log(`   ⏭ ${cliR.nome}: só Instagram (sem Página) — Facebook fica manual`); continue; }
         log(`➡️ ${rede} · "${p.titulo}" (${p.data} ${p.hora || ''}) · ${cliR.nome || '?'}`);
         if (SECO) { total++; continue; }
@@ -918,7 +986,7 @@ async function main() {
         try {
           const ehStoryIG = rede === 'instagram_story' || storyOutro || (p.tipo === 'story' && rede === 'instagram');
           const pp = ehStoryIG ? { ...p, tipo: 'story', midias: midiaDoStory(p), _alt: midiasDoPost(p).slice(0, 1) } : p;
-          if (ehStoryIG && !contaYT && !contaTH && (contaIG || pagina)) {
+          if (ehStoryIG && !contaYT && !contaTT && !contaTH && (contaIG || pagina)) {
             const partes = await partesDoStory(pp.midias[0], row.user_id);
             if (partes.length > 1) {
               const destino = contaIG ? { ig_id: contaIG.ig_id, token: contaIG.token, base: contaIG.api === 'ig' ? GRAPH_IG : '' } : pagina;
@@ -934,6 +1002,8 @@ async function main() {
             // story em partes já publicado acima
           } else if (contaYT) {
             resultado = await publicarYouTube(p, contaYT);
+          } else if (contaTT) {
+            resultado = await publicarTikTok(p, contaTT);
           } else if (contaTH) {
             resultado = await publicarThreads(pp, contaTH);
             resultado.link = await pegarLink(GRAPH_TH + '/' + resultado.id, 'permalink', contaTH.token);
