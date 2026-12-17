@@ -366,16 +366,26 @@ function mesmaMidia(a, b) {
 }
 // 🏷️ marcou um perfil nosso na legenda (ex.: @pugsaventuras) → vai pro story dele. Só vale do deploy em diante.
 const MARCA_DESDE = Date.parse('2026-11-25T02:30:00Z');
+// 🔒 perfis que podem RECEBER espelho/marcação automática. Pedido da Joice (17/12): no organizador dela, só o
+// "Joice e Geraldo Pazotto" (@jgpazotto) recebe sozinho — o @joicepazotto é pessoal e nada entra lá sem ela.
+// (Também respeita cliente.recebeEspelho === false em qualquer perfil, pra virar opção no site.)
+const SO_RECEBE_ESPELHO = { '9fb4d7c0-7e3d-4d9f-942e-7476f76f02b0': ['9'] };
+function podeReceberEspelho(row, c) {
+  if (!c || c.recebeEspelho === false) return false;
+  const lista = SO_RECEBE_ESPELHO[String(row.user_id)];
+  return !lista || lista.includes(String(c.id));
+}
 async function espelhar(row, dados, con, igs, feito, doRobo) {
   let n = 0;
   const storiesDoAlvo = new Map(); // horários dos stories que o próprio perfil-alvo já postou
   const impressoesDoAlvo = new Map(); // rede → impressões do que já foi espelhado nas últimas 36h
   const clientes = dados.clientes || [];
   for (const cli of clientes) {
-    const alvos = (cli.espelhoDesde && Array.isArray(cli.espelhoPara) ? cli.espelhoPara : []).map(String).filter(x => x !== String(cli.id));
+    const alvos = (cli.espelhoDesde && Array.isArray(cli.espelhoPara) ? cli.espelhoPara : []).map(String).filter(x => x !== String(cli.id))
+      .filter(x => podeReceberEspelho(row, clientes.find(c => String(c.id) === x)));
     const fonte = contaDoPerfil(cli, con, igs);
     if (!fonte) continue;
-    const marcaveis = clientes.filter(c => String(c.id) !== String(cli.id) && c.recebeMarcacao !== false && !c.arquivado)
+    const marcaveis = clientes.filter(c => String(c.id) !== String(cli.id) && c.recebeMarcacao !== false && !c.arquivado && podeReceberEspelho(row, c))
       .map(c => ({ c, conta: contaDoPerfil(c, con, igs) })).filter(x => x.conta && x.conta.username && x.conta.ig_id !== fonte.ig_id);
     if (!alvos.length && !marcaveis.length) continue;
     const B = fonte.base || GRAPH;
