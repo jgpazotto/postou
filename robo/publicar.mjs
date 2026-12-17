@@ -366,14 +366,19 @@ function mesmaMidia(a, b) {
 }
 // 🏷️ marcou um perfil nosso na legenda (ex.: @pugsaventuras) → vai pro story dele. Só vale do deploy em diante.
 const MARCA_DESDE = Date.parse('2026-11-25T02:30:00Z');
-// 🔒 perfis que podem RECEBER espelho/marcação automática. Pedido da Joice (17/12): no organizador dela, só o
-// "Joice e Geraldo Pazotto" (@jgpazotto) recebe sozinho — o @joicepazotto é pessoal e nada entra lá sem ela.
-// (Também respeita cliente.recebeEspelho === false em qualquer perfil, pra virar opção no site.)
-const SO_RECEBE_ESPELHO = { '9fb4d7c0-7e3d-4d9f-942e-7476f76f02b0': ['9'] };
+// 🔒 Espelho/marcação automática por organizador. Pedido da Joice (17/12, 12h26): ELA é a central — só o que o
+// @joicepazotto (perfil 1) posta sai sozinho; vai pro @jgpazotto (9), @pazottoaventuras (6) e @pugsaventuras (3)
+// pelo espelho escolhido ou quando ela marca o @ na legenda. Nada entra sozinho no @joicepazotto, e Pugs/PA/Postou
+// não mandam nada sozinhos pra ninguém. (Também respeita cliente.recebeEspelho === false, pra virar opção no site.)
+const ESPELHO_REGRAS = { '9fb4d7c0-7e3d-4d9f-942e-7476f76f02b0': { fontes: ['1'], destinos: ['9', '6', '3'] } };
 function podeReceberEspelho(row, c) {
   if (!c || c.recebeEspelho === false) return false;
-  const lista = SO_RECEBE_ESPELHO[String(row.user_id)];
-  return !lista || lista.includes(String(c.id));
+  const r = ESPELHO_REGRAS[String(row.user_id)];
+  return !r || r.destinos.includes(String(c.id));
+}
+function podeMandarEspelho(row, c) {
+  const r = ESPELHO_REGRAS[String(row.user_id)];
+  return !r || r.fontes.includes(String(c.id));
 }
 async function espelhar(row, dados, con, igs, feito, doRobo) {
   let n = 0;
@@ -381,6 +386,7 @@ async function espelhar(row, dados, con, igs, feito, doRobo) {
   const impressoesDoAlvo = new Map(); // rede → impressões do que já foi espelhado nas últimas 36h
   const clientes = dados.clientes || [];
   for (const cli of clientes) {
+    if (!podeMandarEspelho(row, cli)) continue;
     const alvos = (cli.espelhoDesde && Array.isArray(cli.espelhoPara) ? cli.espelhoPara : []).map(String).filter(x => x !== String(cli.id))
       .filter(x => podeReceberEspelho(row, clientes.find(c => String(c.id) === x)));
     const fonte = contaDoPerfil(cli, con, igs);
