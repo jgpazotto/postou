@@ -396,7 +396,12 @@ async function espelhar(row, dados, con, igs, feito, doRobo) {
     };
     let itens = [];
     try {
-      const m = await graph('GET', B + '/' + fonte.ig_id + '/media', { fields: 'id,media_type,media_url,thumbnail_url,timestamp,caption', limit: 6, access_token: fonte.token });
+      // 🧪 is_shared_to_feed=false = reel de TESTE (só pra quem não segue) ou "só na aba Reels": esses NUNCA vão pro espelho (é segredo até liberar)
+      let m;
+      try { m = await graph('GET', B + '/' + fonte.ig_id + '/media', { fields: 'id,media_type,media_url,thumbnail_url,timestamp,caption,is_shared_to_feed', limit: 6, access_token: fonte.token }); }
+      catch (e1) { m = await graph('GET', B + '/' + fonte.ig_id + '/media', { fields: 'id,media_type,media_url,thumbnail_url,timestamp,caption', limit: 6, access_token: fonte.token }); }
+      for (const x of (m.data || [])) if (x.is_shared_to_feed === false) log(`   🧪 espelho: ${cli.nome} — reel ${x.id} é de TESTE / não está no feed — não espelho`);
+      m.data = (m.data || []).filter(x => x.is_shared_to_feed !== false);
       itens = itens.concat((m.data || []).map(x => ({ ...x, deStory: false })));
     } catch (e) { log('⚠️ espelho: não li os posts de', cli.nome, e.message); }
     if (alvos.length) try {
@@ -945,9 +950,11 @@ async function main() {
       const cli = (dados.clientes || []).find(c => c.id === p.clienteId) || {};
       // 📱 "post vira story": depois do Instagram, publica a 1ª foto/vídeo também como story
       const redesDoPost = (p.redes || []).filter(x => REDES_AUTO.includes(x));
-      if (p.virarStory && p.tipo !== 'story' && redesDoPost.includes('instagram')) redesDoPost.push('instagram_story');
+      // 🧪 reel de TESTE fica em segredo (só quem não segue vê): nada de story dele, nem no próprio perfil nem em outros
+      const ehTeste = p.reelTeste === 'auto' || p.reelTeste === 'manual';
+      if (!ehTeste && p.virarStory && p.tipo !== 'story' && redesDoPost.includes('instagram')) redesDoPost.push('instagram_story');
       // 📲 "story também em outro perfil": repete a arte nos stories de outros perfis (ex.: @jgpazotto)
-      for (const cid of (Array.isArray(p.storyEm) ? p.storyEm : [])) if (String(cid) !== String(p.clienteId)) redesDoPost.push('story:' + cid);
+      if (!ehTeste) for (const cid of (Array.isArray(p.storyEm) ? p.storyEm : [])) if (String(cid) !== String(p.clienteId)) redesDoPost.push('story:' + cid);
       const urlStory = ((midiasDoPost(p)[0] || {}).url) || '';
       for (const rede of redesDoPost) {
         const chave = `${row.user_id}|${p.id}|${rede}`;
