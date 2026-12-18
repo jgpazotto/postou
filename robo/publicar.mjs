@@ -21,8 +21,8 @@ const JANELA_HORAS = 12;           // publica posts cujo horário passou há no 
 const FUSO_PADRAO = 'America/Sao_Paulo';
 const REDES_AUTO = ['instagram', 'facebook', 'threads', 'youtube', 'tiktok'];
 // 🎵 TikTok (app "Postou" da JG Pazotto LLC no developers.tiktok.com — modo Sandbox por enquanto)
-const TT_KEY = process.env.TIKTOK_CLIENT_KEY || '';
-const TT_SECRET = process.env.TIKTOK_CLIENT_SECRET || '';
+const TT_KEY = (process.env.TIKTOK_CLIENT_KEY || '').trim();   // trim: colar no GitHub às vezes leva espaço/enter junto
+const TT_SECRET = (process.env.TIKTOK_CLIENT_SECRET || '').trim();
 // ▶️ YouTube (Google Cloud projeto "postou-robo", conta jgpazotto@gmail.com)
 const YT_CLIENT_ID = process.env.YT_CLIENT_ID || '99506954223-d7ucttpdj5n86bk2d6jlifi7vj79g7d8.apps.googleusercontent.com';
 const YT_CLIENT_SECRET = process.env.YT_CLIENT_SECRET || '';
@@ -228,7 +228,7 @@ async function trocarCodigoTikTok(c) {
   const agora = new Date().toISOString();
   try {
     if (!TT_KEY || !TT_SECRET) throw new Error('faltam os segredos TIKTOK_CLIENT_KEY e TIKTOK_CLIENT_SECRET no GitHub');
-    log('🎵 trocando o código do TikTok de', c.user_id);
+    log('🎵 trocando o código do TikTok de', c.user_id, '· chave do app:', TT_KEY.slice(0, 5) + '… (' + TT_KEY.length + ' letras)');
     const t = await ttToken({ code: String(c.code).slice(3), grant_type: 'authorization_code', redirect_uri: REDIRECT_IG });
     let nome = '';
     try {
