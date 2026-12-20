@@ -458,7 +458,7 @@
     </div>
     <div id="formCadastro" style="display:none">
       <input type="text" id="cadNome" placeholder="Seu nome">
-      <input type="text" id="cadZap" placeholder="Seu WhatsApp (com código do país, ex.: +1 ou +55)">
+      <div style="display:flex;gap:8px"><select id="cadDdi" aria-label="País do WhatsApp" style="flex:none;width:118px;padding:11px 8px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px"><option value="55">🇧🇷 +55</option><option value="1">🇺🇸 +1</option><option value="351">🇵🇹 +351</option><option value="">🌎 Outro</option></select><input type="tel" id="cadZap" inputmode="tel" placeholder="Seu WhatsApp com DDD" style="flex:1;min-width:0"></div>
       <label style="display:block;text-align:left;font-size:.85rem;color:var(--ink);font-weight:700;margin:2px 2px 5px">🎂 Seu aniversário <span style="font-weight:400;color:var(--muted)">(opcional — no mês do seu niver tem presente! 🎁)</span></label>
       <div style="display:flex;gap:8px;margin-bottom:10px"><select id="cadNivDia" style="flex:1;padding:11px 10px;border:1px solid var(--line);border-radius:10px"><option value="">dia</option><option value="01">1</option><option value="02">2</option><option value="03">3</option><option value="04">4</option><option value="05">5</option><option value="06">6</option><option value="07">7</option><option value="08">8</option><option value="09">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option><option value="31">31</option></select><select id="cadNivMes" style="flex:1;padding:11px 10px;border:1px solid var(--line);border-radius:10px"><option value="">mês</option><option value="01">jan</option><option value="02">fev</option><option value="03">mar</option><option value="04">abr</option><option value="05">mai</option><option value="06">jun</option><option value="07">jul</option><option value="08">ago</option><option value="09">set</option><option value="10">out</option><option value="11">nov</option><option value="12">dez</option></select></div>
       <label style="display:block;text-align:left;font-size:.85rem;color:var(--ink);font-weight:700;margin:6px 2px 5px">Escolha o seu plano <span style="font-weight:400;color:var(--muted)">(no teste grátis você experimenta tudo):</span></label>
@@ -903,13 +903,22 @@ async function iniciar(){
   const { data:{ session } } = await sb.auth.getSession();
   if(session){ await entrarNoApp(); }
 }
-function mostrarCadastro(){ document.getElementById('formEntrar').style.display='none'; document.getElementById('formCadastro').style.display='block'; document.getElementById('msgLogin').textContent=''; const t=document.getElementById('tituloEntrar'); if(t) t.textContent='Crie sua conta — 15 dias grátis'; }
+function mostrarCadastro(){ try{ const s=document.getElementById('cadDdi'); if(s&&!s.dataset.ok){ s.value=ddiPeloFuso(); s.dataset.ok='1'; } }catch(e){} document.getElementById('formEntrar').style.display='none'; document.getElementById('formCadastro').style.display='block'; document.getElementById('msgLogin').textContent=''; const t=document.getElementById('tituloEntrar'); if(t) t.textContent='Crie sua conta — 15 dias grátis'; }
 function mostrarEntrar(){ document.getElementById('formEntrar').style.display='block'; document.getElementById('formCadastro').style.display='none'; document.getElementById('msgLogin').textContent=''; const t=document.getElementById('tituloEntrar'); if(t) t.textContent='Entrar na sua conta'; }
 function irCadastro(){ mostrarCadastro(); const el=document.getElementById('lp-entrar'); if(el) el.scrollIntoView({behavior:'smooth'}); setTimeout(()=>{const n=document.getElementById('cadNome'); if(n) n.focus();}, 500); }
 function irEntrar(){ mostrarEntrar(); const el=document.getElementById('lp-entrar'); if(el) el.scrollIntoView({behavior:'smooth'}); }
+function ddiPeloFuso(){ try{ const z=Intl.DateTimeFormat().resolvedOptions().timeZone||''; if(/Sao_Paulo|Bahia|Fortaleza|Recife|Manaus|Belem|Maceio|Cuiaba|Campo_Grande|Porto_Velho|Boa_Vista|Rio_Branco|Araguaina|Santarem|Noronha/.test(z)) return '55'; if(/Lisbon|Azores|Madeira/.test(z)) return '351'; if(/^America\//.test(z)) return '1'; }catch(e){} return '55'; }
+function zapDoCadastro(){
+  const bruto=(document.getElementById('cadZap').value||'').trim(); let d=bruto.replace(/\D/g,''); if(!d) return '';
+  const sel=document.getElementById('cadDdi'); const ddi=sel?sel.value:'';
+  if(bruto.startsWith('+')||!ddi) return '+'+d;                      // já veio com o país
+  d=d.replace(/^0+/,'');                                               // tira 0 do DDD (ex.: 071)
+  if(d.startsWith(ddi) && d.length>=ddi.length+(ddi==='1'?10:ddi==='55'?10:9)) return '+'+d; // já tinha o código
+  return '+'+ddi+d;
+}
 async function fazerCadastro(){
   const nome = document.getElementById('cadNome').value.trim();
-  const zap = document.getElementById('cadZap').value.replace(/[^\d+]/g,'');
+  const zap = zapDoCadastro();
   const interesse = document.getElementById('cadInteresse').value;
   const _nd=(document.getElementById('cadNivDia')||{}).value||'', _nm=(document.getElementById('cadNivMes')||{}).value||'';
   const niver = (_nd && _nm) ? (_nm+'-'+_nd) : '';
@@ -1271,7 +1280,7 @@ function bannerNiver(lista){
     const dd=u.niver.slice(3,5), mm=u.niver.slice(0,2); const primeiro=(u.nome||'').split(' ')[0];
     const ehHoje=u.niver===hojeMD;
     const txt=encodeURIComponent('Feliz aniversário, '+primeiro+'! 🎂💜 Que seu novo ciclo seja lindo! De presente, o Postou te dá 1 mês grátis! 🎁');
-    const num=(u.zap||'').replace(/\D/g,'');
+    const num=analZap(u.zap);
     const bt=num?` <a class="btn-claro" style="padding:3px 9px;font-size:.75rem;text-decoration:none" href="https://wa.me/${num}?text=${txt}" target="_blank" rel="noopener">📱 Parabéns</a>`:'';
     return `<div style="margin:4px 0">${ehHoje?'🥳 <b>HOJE</b> · ':''}<b>${escapar(u.nome)}</b> · ${parseInt(dd,10)}/${M[parseInt(mm,10)-1]}${bt}</div>`;
   }).join('');
