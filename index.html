@@ -7582,6 +7582,28 @@ function botaoFalarPessoa(){
   b.style.cssText = 'display:inline-block;margin:4px 0 8px;padding:7px 12px;border-radius:10px;background:var(--t2);border:1px solid var(--t2b);color:var(--g1);font-weight:700;font-size:.8rem;text-decoration:none';
   document.getElementById('chatMsgs').appendChild(b); b.scrollIntoView();
 }
+/* 🎯 Joy com botões que mudam conforme a cliente (o que falta fazer vem primeiro) */
+function joyTemRobo(){ try{ return (dados.clientes||[]).some(c=>!c.arquivado && (c.igConta||c.metaPageId||c.ttConta)); }catch(e){ return true; } }
+function joyPrimeirasPerguntas(){
+  const l=[];
+  if(!joyTemRobo()) l.push('🚀 Como ligo o robô?');
+  if(!(dados.posts||[]).some(p=>p.autoPublicar)) l.push('Como agendo um post?');
+  ['O que postar hoje?','Onde fica cada coisa?','Como o robô publica sozinho?','Tenho dias grátis?','Falar com uma pessoa'].forEach(q=>{ if(!l.includes(q) && l.length<7) l.push(q); });
+  return l;
+}
+/* 👉 depois de cada resposta: 3 botões com o próximo passo */
+function joyProximas(q, resp){
+  const t=normalizarTexto(String(q)+' '+String(resp||''));
+  let l;
+  if(/robo|conect|ligar|instagram|facebook/.test(t)) l=['Como agendo um post?','O que postar hoje?','Falar com uma pessoa'];
+  else if(/agend|post|calendario|publicar/.test(t)) l=['O que postar hoje?','Ideias por nicho','Posto no story também?'];
+  else if(/ideia|postar|nicho|legenda|conteudo/.test(t)) l=['Como agendo um post?','Melhor horário pra postar','Como ligo o robô?'];
+  else l=joyTemRobo() ? ['O que postar hoje?','Como agendo um post?','Onde fica cada coisa?'] : ['🚀 Como ligo o robô?','O que postar hoje?','Onde fica cada coisa?'];
+  if(!joyTemRobo() && !l.some(x=>/robo/.test(normalizarTexto(x)))) l[2]='🚀 Como ligo o robô?';
+  const box=document.createElement('div'); box.className='chips'; box.style.marginTop='2px';
+  l.filter(x=>normalizarTexto(x)!==normalizarTexto(q)).slice(0,3).forEach(x=>{ const b=document.createElement('button'); b.textContent='👉 '+x; b.onclick=()=>{ box.remove(); perguntar(x); }; box.appendChild(b); });
+  document.getElementById('chatMsgs').appendChild(box); box.scrollIntoView();
+}
 function alternarChat(){
   const cx = document.getElementById('chatCaixa');
   cx.classList.toggle('aberto');
@@ -7591,7 +7613,7 @@ function alternarChat(){
     msgBot('💡 Dica do dia: ' + DICAS_DIA[new Date().getDate() % DICAS_DIA.length]);
     const chips = document.createElement('div');
     chips.className = 'chips';
-    ['Onde fica cada coisa?','Como o robô publica sozinho?','Como conecto meu Instagram?','Como agendo um post?','Tenho dias grátis?','O que postar hoje?','Falar com uma pessoa'].forEach(q=>{
+    joyPrimeirasPerguntas().forEach(q=>{
       const b = document.createElement('button');
       b.textContent = q;
       b.onclick = ()=>{ perguntar(q); };
@@ -7764,9 +7786,10 @@ function perguntar(q){
       msgBot(ia);
       window._joyHist.push({r:'eu', t:q}, {r:'joy', t:ia}); window._joyHist = window._joyHist.slice(-10);
       if(!naoSei && u && u.ir) joyBotaoIr(u.ir, u.bt);
+      try{ joyProximas(q, ia); }catch(e){}
       return;
     }
-    msgBot(r); if(naoSei){ joyMapaChips(); botaoFalarPessoa(); } else { if(u && u.ir) joyBotaoIr(u.ir, u.bt); }
+    msgBot(r); if(naoSei){ joyMapaChips(); botaoFalarPessoa(); } else { if(u && u.ir) joyBotaoIr(u.ir, u.bt); try{ joyProximas(q, r); }catch(e){} }
   }, 350);
 }
 function enviarChat(){
