@@ -8516,7 +8516,7 @@ function abrirEditorArte(){
   const ov=document.createElement('div'); ov.id='arteOverlay';
   ov.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,10,35,.72);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:14px';
   const op=(o,v,t)=>`<option value="${o}" ${o===v?'selected':''}>${t}</option>`;
-  ov.innerHTML=`<div style="background:#fff;border-radius:18px;max-width:880px;width:100%;padding:16px;display:flex;gap:16px;flex-wrap:wrap;box-shadow:0 20px 60px #0006">
+  ov.innerHTML=`<style>#arteOverlay label{display:block;margin:10px 0 4px;font-weight:600;font-size:.86rem}#arteOverlay input:not([type=color]):not([type=file]),#arteOverlay select,#arteOverlay textarea{width:100%;box-sizing:border-box}#arteOverlay .kitcores label{display:inline-flex;align-items:center;gap:6px;margin:0 12px 0 0}</style><div style="background:#fff;border-radius:18px;max-width:880px;width:100%;padding:16px;display:flex;gap:16px;flex-wrap:wrap;box-shadow:0 20px 60px #0006">
     <div style="flex:1 1 300px;min-width:0">
       <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🎨 Criar arte</h3><button class="btn-claro" onclick="fecharEditorArte()">✕ Fechar</button></div>
       <p style="font-size:.8rem;color:var(--muted);margin:4px 0 8px">Escolha o modelo, escreva e pronto — sai com as cores e a logo do seu Kit da Marca. 💜</p>
@@ -8527,7 +8527,7 @@ function abrirEditorArte(){
       <label>Rodapé</label><input id="arteRodape" value="${escapar(_arte.rodape)}" placeholder="@seuperfil ou WhatsApp" oninput="_arte.rodape=this.value;arteDesenhar()">
       <label>Foto de fundo <span style="font-weight:400;color:var(--muted);font-size:.78rem">(opcional)</span></label><input type="file" accept="image/*" onchange="arteFoto(this)" style="font-size:.82rem">
       <details style="margin-top:10px;border:1px solid var(--t2b);background:var(--t2);border-radius:12px;padding:8px 12px" ${c&&c.kit?'':'open'}><summary style="cursor:pointer;font-weight:700">🎨 Kit da Marca ${c?'de '+escapar(c.nome):''}</summary>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:.84rem">
+        <div class="kitcores" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:.84rem">
           <label style="margin:0">Cor 1 <input type="color" value="${kit.c1}" oninput="_arte.kit.c1=this.value;arteDesenhar()"></label>
           <label style="margin:0">Cor 2 <input type="color" value="${kit.c2}" oninput="_arte.kit.c2=this.value;arteDesenhar()"></label>
           <label style="margin:0">Texto <input type="color" value="${kit.tx}" oninput="_arte.kit.tx=this.value;arteDesenhar()"></label>
