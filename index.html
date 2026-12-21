@@ -2264,6 +2264,30 @@ function renderRelatorioSemanal(){
   document.getElementById('relatorioSemanal').innerHTML = html;
 }
 
+/* 🚀 Primeiros passos: listinha pra quem acabou de chegar (some sozinha quando completa ou depois de 30 dias) */
+function blocoPrimeirosPassos(){
+  try{
+    try{ if(localStorage.getItem('postou_passosOk')==='1') return ''; }catch(e){}
+    const a=dados.assinatura||{}; const ini=a.inicio||''; 
+    if(ini){ const dias=(Date.now()-new Date(ini+'T12:00:00').getTime())/864e5; if(dias>30) return ''; }
+    else if((dados.posts||[]).length>15) return '';
+    const cl=(dados.clientes||[]).filter(c=>!c.arquivado);
+    const passos=[
+      { ok: cl.some(c=>(c.redes||[]).some(r=>r.tipo==='instagram'&&r.usuario)), t:'Cadastrar o seu perfil com o @ do Instagram', b:`<button class="btn-claro" onclick="trocarAba('clientes')">👥 Usuários</button>` },
+      { ok: cl.some(c=>c.igConta||c.metaPageId||c.ttConta), t:'Ligar o robô (ele posta sozinho por você)', b:`<button class="btn-claro" onclick="trocarAba('robo')">🚀 Ligar meu robô</button>` },
+      { ok: (dados.posts||[]).some(p=>p.autoPublicar), t:'Agendar o 1º post com 🤖 Publicar sozinho', b:`<button class="btn-claro" onclick="abrirModalPost()">+ Nova postagem</button>` },
+      { ok: !!(dados.analise&&dados.analise.ig), t:'Pedir a análise grátis do seu perfil', b:`<button class="btn-claro" onclick="abrirAnalise()">🔍 Pedir análise</button>` }
+    ];
+    const feitos=passos.filter(x=>x.ok).length;
+    if(feitos===passos.length) return '';
+    return `<div class="cartao" style="margin-bottom:14px;border:2px solid var(--g1);background:linear-gradient(135deg,#faf5ff,#fff)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">🚀 Primeiros passos <span style="font-size:.8rem;font-weight:600;color:var(--muted)">${feitos} de ${passos.length}</span></h3>
+      <button class="btn-claro" style="font-size:.74rem;padding:4px 10px" onclick="try{localStorage.setItem('postou_passosOk','1')}catch(e){};renderHoje()">esconder</button></div>
+      <div style="height:8px;background:#ede9fe;border-radius:8px;margin:8px 0 10px;overflow:hidden"><div style="height:100%;width:${Math.round(feitos/passos.length*100)}%;background:linear-gradient(90deg,var(--g1),var(--g2))"></div></div>
+      ${passos.map((x,i)=>`<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:${i?'1px solid #f1ecfb':'0'}"><span style="font-size:1.15rem">${x.ok?'✅':'⬜'}</span><span style="flex:1;${x.ok?'color:var(--muted);text-decoration:line-through':'font-weight:600'}">${x.t}</span>${x.ok?'':x.b}</div>`).join('')}
+      <div style="font-size:.78rem;color:var(--muted);margin-top:6px">Travou em algum? Pergunta pra Joy ✈️ (ex.: "como ligo o robô?") 💜</div></div>`;
+  }catch(e){ return ''; }
+}
 function renderHoje(){
   const f = filtroAtivo();
   const hoje = hojeISO();
@@ -2278,7 +2302,7 @@ function renderHoje(){
     window._recadoJoy = oi+rec;
     elRec.innerHTML = '';
   }
-  if(elRec) elRec.innerHTML = blocoSeuDia(f, hoje) + elRec.innerHTML + painelRoboHoje(f, hoje);
+  if(elRec) elRec.innerHTML = blocoPrimeirosPassos() + blocoSeuDia(f, hoje) + elRec.innerHTML + painelRoboHoje(f, hoje);
   const posts = dados.posts.filter(p=>(!f||p.clienteId===f));
   const deHoje = posts.filter(p=>p.data===hoje && p.status!=='publicado').sort((a,b)=>(a.hora||'99').localeCompare(b.hora||'99'));
   const atrasados = posts.filter(p=>p.data<hoje && p.status!=='publicado').sort((a,b)=>a.data.localeCompare(b.data));
@@ -4610,7 +4634,29 @@ function trocaClientePost(){
   document.getElementById('mChkRedes').innerHTML = checkboxesRedes(c, null);
   atualizarOndeSai();
   aplicarStoryPadrao();
+  if(window._postNovo){ try{ const a=document.getElementById('mAuto'); if(a) a.checked=prefAutoNovo(c); const v=document.getElementById('mVirarStory'); if(v) v.checked=prefStoryNovo(c); }catch(e){} }
   if(typeof desenharMidias==='function') desenharMidias();
+}
+/* ✨ jeitinho do Instagram: post novo já vem com o que a pessoa usou da última vez nesse perfil (ou robô ligado = Publicar sozinho) */
+function prefAutoNovo(c){ if(!c) return false; if(c.prefPost) return !!c.prefPost.auto; return !!(c.igConta||c.metaPageId||c.ttConta); }
+function prefStoryNovo(c){ return !!(c && c.prefPost && c.prefPost.story); }
+/* 🟢 Status do WhatsApp: nenhum app posta sozinho no Status — abrimos o WhatsApp do celular com a arte pronta */
+async function mandarStatusWhats(){
+  const lista=(midiasTemp||[]).filter(m=>m&&m.url&&!m.partes).slice(0,10);
+  if(!lista.length){ alertaSuave('🟢 Suba a arte ou o vídeo primeiro e depois toque em "Mandar pro Status do WhatsApp" 💜'); return; }
+  const leg=(document.getElementById('mLegenda')||{}).value||'';
+  try{
+    alertaSuave('⏳ Preparando pro WhatsApp…');
+    const arquivos=[];
+    for(const m of lista){ const r=await fetch(m.url); const b=await r.blob(); const ext=(b.type.split('/')[1]||(m.tipo==='video'?'mp4':'jpg')).split(';')[0]; arquivos.push(new File([b],'postou-'+(arquivos.length+1)+'.'+ext,{type:b.type})); }
+    if(navigator.canShare && navigator.canShare({files:arquivos})){
+      try{ await navigator.clipboard.writeText(leg); }catch(e){}
+      await navigator.share({ files:arquivos, text:leg });
+      alertaSuave('✅ Escolha o WhatsApp → Meu status. '+(leg?'(A legenda ficou copiada — é só colar.)':''));
+    } else {
+      alertaSuave('📱 O Status do WhatsApp só dá pra mandar pelo celular: abra o Postou no celular, entre neste post e toque de novo no botão verde. 💜');
+    }
+  }catch(e){ if(e && e.name==='AbortError'){ alertaSuave(''); return; } alertaSuave('Não consegui abrir o WhatsApp agora 😕 Tente de novo pelo celular.'); }
 }
 /* 📲 stories automáticos: post novo já vem marcado com os stories padrão do perfil */
 function aplicarStoryPadrao(){
@@ -5587,9 +5633,10 @@ function abrirModalPost(id, dataPre){
     <input type="file" id="mMidia" accept="image/*,video/*" multiple onchange="enviarMidias(this)" style="font-size:.85rem">
     <div id="mMidiaStatus" style="font-size:.78rem;color:var(--muted);margin-top:4px"></div>
     <div id="mMidiasPrev" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px"></div>
+    <button type="button" class="btn-claro" onclick="mandarStatusWhats()" style="margin:2px 0 4px;font-size:.84rem">🟢 Mandar pro Status do WhatsApp</button> <span style="font-size:.74rem;color:var(--muted)">(abre o WhatsApp do celular com a arte — é só tocar em <b>Meu status</b>)</span>
     <div id="mFormatoAviso"></div>
-    <label style="display:flex;align-items:center;gap:8px;font-weight:600;background:var(--t1);border:1px solid var(--t1b);border-radius:10px;padding:9px 11px;margin-top:8px;cursor:pointer"><input type="checkbox" id="mAuto" ${p&&p.autoPublicar?'checked':''} style="width:18px;height:18px;flex:none;margin:0"> 🤖 Publicar sozinho no horário (Instagram e Facebook)</label>
-    <label style="display:flex;align-items:center;gap:8px;font-weight:600;background:var(--t2);border:1px solid var(--t2b);border-radius:10px;padding:9px 11px;margin-top:6px;cursor:pointer" title="Depois de publicar no feed, o robô posta a mesma arte/vídeo nos stories do Instagram"><input type="checkbox" id="mVirarStory" ${p&&p.virarStory?'checked':''} style="width:18px;height:18px;flex:none;margin:0"> 📱 Post vira story (posta também nos stories do Instagram)</label>
+    <label style="display:flex;align-items:center;gap:8px;font-weight:600;background:var(--t1);border:1px solid var(--t1b);border-radius:10px;padding:9px 11px;margin-top:8px;cursor:pointer"><input type="checkbox" id="mAuto" ${(p?p.autoPublicar:prefAutoNovo(cliInicial))?'checked':''} style="width:18px;height:18px;flex:none;margin:0"> 🤖 Publicar sozinho no horário (em todas as redes marcadas)</label>
+    <label style="display:flex;align-items:center;gap:8px;font-weight:600;background:var(--t2);border:1px solid var(--t2b);border-radius:10px;padding:9px 11px;margin-top:6px;cursor:pointer" title="Depois de publicar no feed, o robô posta a mesma arte/vídeo nos stories do Instagram"><input type="checkbox" id="mVirarStory" ${(p?p.virarStory:prefStoryNovo(cliInicial))?'checked':''} style="width:18px;height:18px;flex:none;margin:0"> 📱 Post vira story (posta também nos stories do Instagram)</label>
     <label style="margin-top:6px">🧪 Reel de teste <span style="font-weight:400;color:var(--muted);font-size:.78rem">(só vídeo · o Instagram mostra primeiro pra quem <b>não</b> te segue — ótimo pra alcançar gente nova)</span></label>
     <select id="mReelTeste"><option value="">Reel normal (vai pros seguidores)</option><option value="auto" ${p&&p.reelTeste==='auto'?'selected':''}>🧪 Teste — se for bem, o Instagram libera pros seguidores sozinho</option><option value="manual" ${p&&p.reelTeste==='manual'?'selected':''}>🧪 Teste — eu decido depois no app do Instagram</option></select>
     ${(()=>{ const outros=(dados.clientes||[]).filter(c=>c.igConta||c.metaPageId); if(outros.length<2) return ''; const sel=(p&&p.storyEm)||[]; return `<details ${sel.length?'open':''} style="background:var(--t2);border:1px solid var(--t2b);border-radius:10px;padding:7px 11px;margin-top:6px"><summary style="cursor:pointer;font-weight:600;font-size:.88rem">📲 Story também em outro perfil <span style="font-weight:400;color:var(--muted);font-size:.78rem">(o robô repete a arte nos stories deles)</span>${sel.length?` <span style="font-weight:600;color:var(--roxo,#7c3aed);font-size:.78rem">· ✅ ${sel.length} marcado${sel.length>1?'s':''}: ${escapar(outros.filter(c=>sel.map(String).includes(String(c.id))).map(c=>c.nome).join(', '))}</span>`:''}</summary><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${outros.map(c=>`<label style="display:flex;align-items:center;gap:5px;font-size:.86rem;cursor:pointer;margin:0"><input type="checkbox" class="mStoryEm" value="${c.id}" ${sel.map(String).includes(String(c.id))?'checked':''} style="width:16px;height:16px;margin:0"> ${escapar(c.nome)}</label>`).join('')}</div><div style="font-size:.74rem;color:var(--muted);margin-top:4px">Só sai se 🤖 Publicar sozinho estiver marcado e o perfil tiver Instagram ligado no 🔗 Conexões.</div></details>`; })()}
@@ -5730,6 +5777,7 @@ function salvarPost(id){
   novo.midias = midiasTemp.slice();
   novo.autoPublicar = !!(document.getElementById('mAuto') && document.getElementById('mAuto').checked);
   novo.virarStory = !!(document.getElementById('mVirarStory') && document.getElementById('mVirarStory').checked);
+  try{ const cc=clientePorId(novo.clienteId); if(cc) cc.prefPost={ auto:novo.autoPublicar, story:novo.virarStory }; }catch(e){}
   { const cid=String(document.getElementById('mCliente')?document.getElementById('mCliente').value:''); const l=[...document.querySelectorAll('.mStoryEm:checked')].map(x=>x.value).filter(v=>v!==cid); novo.storyEm = l.length ? l : undefined; }
   { const ob=document.getElementById('mObs'); novo.obs = ob && ob.value.trim() ? ob.value.trim() : undefined; }
   { const num=id=>{ const el=document.getElementById(id); if(!el) return null; const v=String(el.value||'').replace(/[^\d]/g,''); return v===''?null:parseInt(v); };
