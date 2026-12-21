@@ -5631,6 +5631,7 @@ function abrirModalPost(id, dataPre){
     <select id="mStatus">${STATUS.map(s=>`<option value="${s}" ${p&&p.status===s?'selected':''}>${STATUS_NOME[s]}</option>`).join('')}</select>
     <label>🖼 Arte ou vídeo do post <span style="font-weight:400;color:var(--muted);font-size:.78rem">(até 10 — vira carrossel)</span></label>
     <input type="file" id="mMidia" accept="image/*,video/*" multiple onchange="enviarMidias(this)" style="font-size:.85rem">
+    <button type="button" class="btn-claro" onclick="abrirEditorArte()" style="margin:6px 0 2px;font-size:.84rem">🎨 Criar arte com o meu Kit da Marca</button>
     <div id="mMidiaStatus" style="font-size:.78rem;color:var(--muted);margin-top:4px"></div>
     <div id="mMidiasPrev" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px"></div>
     <button type="button" class="btn-claro" onclick="mandarStatusWhats()" style="margin:2px 0 4px;font-size:.84rem">🟢 Mandar pro Status do WhatsApp</button> <span style="font-size:.74rem;color:var(--muted)">(abre o WhatsApp do celular com a arte — é só tocar em <b>Meu status</b>)</span>
@@ -8485,6 +8486,127 @@ async function comprimirVideo(f, st){
     return novo.size && novo.size < f.size ? novo : f;
   }catch(e){ return f; }
   finally{ try{ v.pause(); }catch(e){} v.remove(); URL.revokeObjectURL(url); }
+}
+/* 🎨 EDITORZINHO DE ARTE + KIT DA MARCA (20/12) — a cliente escolhe um modelo, escreve, e a arte sai com as cores, a fonte e a logo dela */
+const ARTE_FONTES = { 'Poppins':'Poppins:wght@600;800', 'Montserrat':'Montserrat:wght@600;800', 'Playfair Display':'Playfair+Display:wght@600;800', 'Bebas Neue':'Bebas+Neue', 'Pacifico':'Pacifico' };
+const ARTE_FORMATOS = { post:[1080,1350,'📸 Post (4:5)'], story:[1080,1920,'📱 Story / Reels'], quadrado:[1080,1080,'⬛ Quadrado'] };
+const ARTE_MODELOS = {
+  dica:{ nome:'💡 Dica', selo:'DICA', t:'3 jeitos de vender mais no Instagram', x:'Salva esse post pra não esquecer!' },
+  promo:{ nome:'🏷️ Promoção', selo:'PROMOÇÃO', t:'20% OFF', x:'Só até sexta. Chama no direct!' },
+  frase:{ nome:'💬 Frase', selo:'', t:'Feito é melhor que perfeito.', x:'' },
+  novidade:{ nome:'✨ Novidade', selo:'NOVIDADE', t:'Chegou coisa nova!', x:'Vem ver no link da bio' }
+};
+let _arte = null;
+function arteKitPadrao(){ return { c1:'#7c3aed', c2:'#ec4899', tx:'#ffffff', fonte:'Poppins', logo:'' }; }
+function arteCarregarFonte(f){
+  try{
+    if(!document.getElementById('arteFonte_'+f.replace(/\W/g,''))){
+      const l=document.createElement('link'); l.id='arteFonte_'+f.replace(/\W/g,''); l.rel='stylesheet';
+      l.href='https://fonts.googleapis.com/css2?family='+ARTE_FONTES[f]+'&display=swap'; document.head.appendChild(l);
+    }
+    return Promise.race([ Promise.all([document.fonts.load('800 60px "'+f+'"'), document.fonts.load('600 40px "'+f+'"')]), new Promise(r=>setTimeout(r,2500)) ]);
+  }catch(e){ return Promise.resolve(); }
+}
+function abrirEditorArte(){
+  const sel=document.getElementById('mCliente'); const c=sel?clientePorId(parseInt(sel.value)):null;
+  const ig=c?((c.redes||[]).find(r=>r.tipo==='instagram'&&r.usuario)||{}).usuario:'';
+  const tipoPost=(document.getElementById('mTipo')||{}).value||'';
+  const kit=Object.assign(arteKitPadrao(), (c&&c.kit)||{});
+  _arte={ cid:c?c.id:null, kit, modelo:'dica', formato:/story|reel|video/.test(tipoPost)?'story':'post', titulo:ARTE_MODELOS.dica.t, texto:ARTE_MODELOS.dica.x, rodape: ig?'@'+String(ig).replace(/^@/,''):'', foto:null, logoImg:null };
+  const ov=document.createElement('div'); ov.id='arteOverlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,10,35,.72);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:14px';
+  const op=(o,v,t)=>`<option value="${o}" ${o===v?'selected':''}>${t}</option>`;
+  ov.innerHTML=`<div style="background:#fff;border-radius:18px;max-width:880px;width:100%;padding:16px;display:flex;gap:16px;flex-wrap:wrap;box-shadow:0 20px 60px #0006">
+    <div style="flex:1 1 300px;min-width:0">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🎨 Criar arte</h3><button class="btn-claro" onclick="fecharEditorArte()">✕ Fechar</button></div>
+      <p style="font-size:.8rem;color:var(--muted);margin:4px 0 8px">Escolha o modelo, escreva e pronto — sai com as cores e a logo do seu Kit da Marca. 💜</p>
+      <label>Modelo</label><div class="chips" id="arteModelos">${Object.entries(ARTE_MODELOS).map(([k,m])=>`<button type="button" data-m="${k}" onclick="arteModelo('${k}')">${m.nome}</button>`).join('')}</div>
+      <label>Formato</label><select id="arteFormato" onchange="_arte.formato=this.value;arteDesenhar()">${Object.entries(ARTE_FORMATOS).map(([k,f])=>op(k,_arte.formato,f[2])).join('')}</select>
+      <label>Texto grande</label><textarea id="arteTitulo" rows="2" oninput="_arte.titulo=this.value;arteDesenhar()">${escapar(_arte.titulo)}</textarea>
+      <label>Texto menor <span style="font-weight:400;color:var(--muted);font-size:.78rem">(opcional)</span></label><input id="arteTexto" value="${escapar(_arte.texto)}" oninput="_arte.texto=this.value;arteDesenhar()">
+      <label>Rodapé</label><input id="arteRodape" value="${escapar(_arte.rodape)}" placeholder="@seuperfil ou WhatsApp" oninput="_arte.rodape=this.value;arteDesenhar()">
+      <label>Foto de fundo <span style="font-weight:400;color:var(--muted);font-size:.78rem">(opcional)</span></label><input type="file" accept="image/*" onchange="arteFoto(this)" style="font-size:.82rem">
+      <details style="margin-top:10px;border:1px solid var(--t2b);background:var(--t2);border-radius:12px;padding:8px 12px" ${c&&c.kit?'':'open'}><summary style="cursor:pointer;font-weight:700">🎨 Kit da Marca ${c?'de '+escapar(c.nome):''}</summary>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:.84rem">
+          <label style="margin:0">Cor 1 <input type="color" value="${kit.c1}" oninput="_arte.kit.c1=this.value;arteDesenhar()"></label>
+          <label style="margin:0">Cor 2 <input type="color" value="${kit.c2}" oninput="_arte.kit.c2=this.value;arteDesenhar()"></label>
+          <label style="margin:0">Texto <input type="color" value="${kit.tx}" oninput="_arte.kit.tx=this.value;arteDesenhar()"></label>
+        </div>
+        <label>Fonte</label><select onchange="_arte.kit.fonte=this.value;arteCarregarFonte(this.value).then(arteDesenhar)">${Object.keys(ARTE_FONTES).map(f=>op(f,kit.fonte,f)).join('')}</select>
+        <label>Logo <span style="font-weight:400;color:var(--muted);font-size:.78rem">(PNG de preferência)</span></label><input type="file" accept="image/*" onchange="arteLogo(this)" style="font-size:.82rem">
+        ${c?`<button type="button" class="btn-claro" style="margin-top:8px" onclick="arteSalvarKit()">💾 Salvar como meu Kit da Marca</button>`:''}
+        <div id="arteKitMsg" style="font-size:.78rem;color:#0a8a4a;margin-top:4px"></div>
+      </details>
+    </div>
+    <div style="flex:1 1 280px;display:flex;flex-direction:column;align-items:center;gap:10px">
+      <canvas id="arteCanvas" style="width:100%;max-width:340px;border-radius:12px;box-shadow:0 8px 30px #0003"></canvas>
+      <button type="button" class="btn" style="width:100%;max-width:340px" onclick="arteUsar()">✅ Usar esta arte no post</button>
+      <div id="arteMsg" style="font-size:.8rem;color:var(--muted)"></div>
+    </div></div>`;
+  document.body.appendChild(ov);
+  if(kit.logo){ const im=new Image(); im.onload=()=>{ _arte.logoImg=im; arteDesenhar(); }; im.src=kit.logo; }
+  arteMarcarModelo(); arteCarregarFonte(kit.fonte).then(arteDesenhar); arteDesenhar();
+}
+function fecharEditorArte(){ const o=document.getElementById('arteOverlay'); if(o) o.remove(); }
+function arteMarcarModelo(){ document.querySelectorAll('#arteModelos button').forEach(b=>{ const on=b.dataset.m===_arte.modelo; b.style.background=on?'var(--g2)':'#fff'; b.style.color=on?'#fff':''; }); }
+function arteModelo(k){
+  const velho=ARTE_MODELOS[_arte.modelo], m=ARTE_MODELOS[k];
+  if(!_arte.titulo || _arte.titulo===velho.t){ _arte.titulo=m.t; const e=document.getElementById('arteTitulo'); if(e) e.value=m.t; }
+  if(!_arte.texto || _arte.texto===velho.x){ _arte.texto=m.x; const e=document.getElementById('arteTexto'); if(e) e.value=m.x; }
+  _arte.modelo=k; arteMarcarModelo(); arteDesenhar();
+}
+function arteLerImagem(file){ return new Promise((ok,erro)=>{ const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=erro; im.src=fr.result; }; fr.onerror=erro; fr.readAsDataURL(file); }); }
+async function arteFoto(inp){ const f=inp.files&&inp.files[0]; if(!f) return; try{ _arte.foto=await arteLerImagem(f); arteDesenhar(); }catch(e){} }
+async function arteLogo(inp){
+  const f=inp.files&&inp.files[0]; if(!f) return;
+  try{ const im=await arteLerImagem(f); const k=Math.min(1,320/Math.max(im.width,im.height)); const cv=document.createElement('canvas'); cv.width=Math.round(im.width*k); cv.height=Math.round(im.height*k); cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+    _arte.kit.logo=cv.toDataURL('image/png'); const im2=new Image(); im2.onload=()=>{ _arte.logoImg=im2; arteDesenhar(); }; im2.src=_arte.kit.logo; }catch(e){}
+}
+function arteSalvarKit(){
+  const c=clientePorId(_arte.cid); if(!c) return;
+  c.kit={ c1:_arte.kit.c1, c2:_arte.kit.c2, tx:_arte.kit.tx, fonte:_arte.kit.fonte, logo:_arte.kit.logo||'' };
+  if(typeof tocar==='function') tocar();
+  const m=document.getElementById('arteKitMsg'); if(m) m.textContent='✅ Kit salvo! Toda arte nova de '+c.nome+' já vem assim.';
+}
+function arteQuebrar(ctx, txt, larg){
+  const linhas=[]; String(txt||'').split('\n').forEach(par=>{ let l=''; par.split(/\s+/).forEach(p=>{ const t=l?l+' '+p:p; if(ctx.measureText(t).width>larg && l){ linhas.push(l); l=p; } else l=t; }); linhas.push(l); });
+  return linhas.filter((x,i,a)=>x!==''||i<a.length-1);
+}
+function arteDesenhar(){
+  const cv=document.getElementById('arteCanvas'); if(!cv||!_arte) return;
+  const [W,H]=ARTE_FORMATOS[_arte.formato]; cv.width=W; cv.height=H; const g=cv.getContext('2d'); const k=_arte.kit; const F='"'+k.fonte+'", "Poppins", sans-serif';
+  // fundo
+  const gr=g.createLinearGradient(0,0,W,H); gr.addColorStop(0,k.c1); gr.addColorStop(1,k.c2); g.fillStyle=gr; g.fillRect(0,0,W,H);
+  if(_arte.foto){ const im=_arte.foto; const s=Math.max(W/im.width,H/im.height); g.drawImage(im,(W-im.width*s)/2,(H-im.height*s)/2,im.width*s,im.height*s);
+    const sh=g.createLinearGradient(0,0,0,H); sh.addColorStop(0,'rgba(0,0,0,.15)'); sh.addColorStop(.55,'rgba(0,0,0,.45)'); sh.addColorStop(1,'rgba(0,0,0,.75)'); g.fillStyle=sh; g.fillRect(0,0,W,H); }
+  else { g.globalAlpha=.12; g.fillStyle='#fff'; g.beginPath(); g.arc(W*.9,H*.08,W*.35,0,7); g.fill(); g.beginPath(); g.arc(W*.05,H*.95,W*.28,0,7); g.fill(); g.globalAlpha=1; }
+  const m=ARTE_MODELOS[_arte.modelo]; const pad=90; const maxW=W-pad*2; const maxH=H*(_arte.formato==='story'?.5:.42);
+  g.textBaseline='top';
+  let tam=_arte.modelo==='promo'?170:110; let lin;
+  do{ g.font='800 '+tam+'px '+F; lin=arteQuebrar(g,_arte.titulo,maxW); if(lin.length*tam*1.12<=maxH) break; tam-=6; }while(tam>44);
+  g.font='600 46px '+F; const lin2=_arte.texto?arteQuebrar(g,_arte.texto,maxW).slice(0,4):[];
+  const hSelo=m.selo?126:0, hAspas=_arte.modelo==='frase'?110:0, hTit=lin.length*tam*1.12, hTx=lin2.length?30+lin2.length*60:0;
+  const total=hSelo+hAspas+hTit+hTx; const area=H-pad-110; let y=Math.max(pad+40,(area-total)/2);
+  g.fillStyle=k.tx;
+  if(m.selo){ g.font='800 40px '+F; const w=g.measureText(m.selo).width+56; g.fillStyle='rgba(255,255,255,.92)'; arteRet(g,pad,y,w,76,38); g.fill(); g.fillStyle=k.c1; g.fillText(m.selo,pad+28,y+16); g.fillStyle=k.tx; y+=hSelo; }
+  if(hAspas){ g.globalAlpha=.35; g.font='800 260px Georgia, serif'; g.fillText('“',pad-20,y-60); g.globalAlpha=1; y+=hAspas; }
+  g.font='800 '+tam+'px '+F; lin.forEach(l=>{ g.fillText(l,pad,y); y+=tam*1.12; });
+  if(lin2.length){ y+=30; g.font='600 46px '+F; g.globalAlpha=.95; lin2.forEach(l=>{ g.fillText(l,pad,y); y+=60; }); g.globalAlpha=1; }
+  // rodapé + logo
+  const by=H-pad-70;
+  if(_arte.rodape){ g.font='600 40px '+F; g.fillText(_arte.rodape,pad,by+16); }
+  if(_arte.logoImg){ const im=_arte.logoImg; const h=110, w=Math.min(300,im.width*h/im.height); g.drawImage(im,W-pad-w,by-20,w,h); }
+}
+function arteRet(g,x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+function arteUsar(){
+  const cv=document.getElementById('arteCanvas'); const msg=document.getElementById('arteMsg'); if(!cv) return;
+  if(msg) msg.textContent='⏳ Preparando a arte…';
+  cv.toBlob(async b=>{
+    if(!b){ if(msg) msg.textContent='Não consegui gerar a arte 😕 Tente tirar a foto de fundo e de novo.'; return; }
+    const f=new File([b],'arte-'+_arte.modelo+'-'+Date.now()+'.jpg',{type:'image/jpeg'});
+    fecharEditorArte();
+    try{ await enviarMidias({ files:[f], value:'' }); }catch(e){ alertaSuave('Não consegui subir a arte 😕 Tente de novo.'); }
+  },'image/jpeg',0.92);
 }
 async function enviarMidias(input){
   const todos = [...(input.files||[])]; if(!todos.length) return;
