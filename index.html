@@ -5640,6 +5640,7 @@ function abrirModalPost(id, dataPre){
     <label style="display:flex;align-items:center;gap:8px;font-weight:600;background:var(--t2);border:1px solid var(--t2b);border-radius:10px;padding:9px 11px;margin-top:6px;cursor:pointer" title="Depois de publicar no feed, o robô posta a mesma arte/vídeo nos stories do Instagram"><input type="checkbox" id="mVirarStory" ${(p?p.virarStory:prefStoryNovo(cliInicial))?'checked':''} style="width:18px;height:18px;flex:none;margin:0"> 📱 Post vira story (posta também nos stories do Instagram)</label>
     <label style="margin-top:6px">🧪 Reel de teste <span style="font-weight:400;color:var(--muted);font-size:.78rem">(só vídeo · o Instagram mostra primeiro pra quem <b>não</b> te segue — ótimo pra alcançar gente nova)</span></label>
     <select id="mReelTeste"><option value="">Reel normal (vai pros seguidores)</option><option value="auto" ${p&&p.reelTeste==='auto'?'selected':''}>🧪 Teste — se for bem, o Instagram libera pros seguidores sozinho</option><option value="manual" ${p&&p.reelTeste==='manual'?'selected':''}>🧪 Teste — eu decido depois no app do Instagram</option></select>
+    <button type="button" class="btn-claro" onclick="abrirLaboratorio()" style="margin:6px 0 2px;font-size:.84rem">🧪 Laboratório de Ganchos — testar 2 a 5 começos diferentes</button>
     ${(()=>{ const outros=(dados.clientes||[]).filter(c=>c.igConta||c.metaPageId); if(outros.length<2) return ''; const sel=(p&&p.storyEm)||[]; return `<details ${sel.length?'open':''} style="background:var(--t2);border:1px solid var(--t2b);border-radius:10px;padding:7px 11px;margin-top:6px"><summary style="cursor:pointer;font-weight:600;font-size:.88rem">📲 Story também em outro perfil <span style="font-weight:400;color:var(--muted);font-size:.78rem">(o robô repete a arte nos stories deles)</span>${sel.length?` <span style="font-weight:600;color:var(--roxo,#7c3aed);font-size:.78rem">· ✅ ${sel.length} marcado${sel.length>1?'s':''}: ${escapar(outros.filter(c=>sel.map(String).includes(String(c.id))).map(c=>c.nome).join(', '))}</span>`:''}</summary><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${outros.map(c=>`<label style="display:flex;align-items:center;gap:5px;font-size:.86rem;cursor:pointer;margin:0"><input type="checkbox" class="mStoryEm" value="${c.id}" ${sel.map(String).includes(String(c.id))?'checked':''} style="width:16px;height:16px;margin:0"> ${escapar(c.nome)}</label>`).join('')}</div><div style="font-size:.74rem;color:var(--muted);margin-top:4px">Só sai se 🤖 Publicar sozinho estiver marcado e o perfil tiver Instagram ligado no 🔗 Conexões.</div></details>`; })()}
     <label style="margin-top:8px">🤝 Collab no Instagram <span style="font-weight:400;color:var(--muted);font-size:.78rem">(o robô convida sozinho — até 3 @, separados por espaço)</span></label>
     <input id="mCollabIG" value="${p&&p.collabIG?escapar(p.collabIG.map(u=>'@'+u).join(' ')):''}" placeholder="ex.: @perfil1 @perfil2 — deixe vazio se não for collab">
@@ -8607,6 +8608,105 @@ function arteUsar(){
     fecharEditorArte();
     try{ await enviarMidias({ files:[f], value:'' }); }catch(e){ alertaSuave('Não consegui subir a arte 😕 Tente de novo.'); }
   },'image/jpeg',0.92);
+}
+/* 🧪 LABORATÓRIO DE GANCHOS (22/12) — mesmo vídeo, só os 3 primeiros segundos mudam; cada versão sai como reel de TESTE em um dia */
+const LAB_ESTILOS = [
+  ['🤫 Curiosidade', t=>`Ninguém te conta isso sobre ${t}`],
+  ['🔢 Número',      t=>`3 erros que todo mundo comete com ${t}`],
+  ['😩 Dor',         t=>`Cansada de ${t} não dar resultado?`],
+  ['🔥 Polêmica leve',t=>`Pare de fazer ${t} desse jeito`],
+  ['✨ Resultado',   t=>`Fiz isso com ${t} e olha o que aconteceu`],
+  ['❓ Pergunta',    t=>`Você sabia disso sobre ${t}?`],
+  ['⏱️ Rapidinho',   t=>`${t} em 10 segundos`]
+];
+let _lab=null;
+function labTema(){ const t=((document.getElementById('mTitulo')||{}).value||'').trim(); const r=t.replace(/^(dica( da joy)?\s*\d*\s*[·:-]?\s*)/i,'').slice(0,60); return r?r.charAt(0).toLowerCase()+r.slice(1):'o seu negócio'; }
+function abrirLaboratorio(){
+  const vid=(midiasTemp||[]).find(m=>m&&m.tipo==='video'&&m.url&&!m.partes);
+  if(!vid){ alertaSuave('🧪 Primeiro suba o VÍDEO do reel aqui no post (e espere o ✅ Pronto). Aí o Laboratório cria as versões com ganchos diferentes. 💜'); return; }
+  const sel=document.getElementById('mCliente'); const c=sel?clientePorId(parseInt(sel.value)):null;
+  if(c && !c.igConta){ alertaSuave('🧪 O reel de teste é do Instagram: ligue o robô do Instagram desse perfil primeiro (🤖 Robô → 🚀 Ligar meu robô).'); return; }
+  const tema=labTema();
+  _lab={ vid, cid:c?c.id:null, kit:Object.assign(arteKitPadrao(), (c&&c.kit)||{}), tema, ganchos:LAB_ESTILOS.slice(0,5).map(([n,f])=>({estilo:n, txt:f(tema), on:true})) };
+  _lab.ganchos.forEach((g,i)=>{ g.on=i<3; });
+  const ov=document.createElement('div'); ov.id='labOverlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,10,35,.72);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:14px';
+  ov.innerHTML=`<style>#labOverlay label{display:block;margin:10px 0 4px;font-weight:600;font-size:.86rem}#labOverlay input[type=text],#labOverlay textarea{width:100%;box-sizing:border-box}</style>
+  <div style="background:#fff;border-radius:18px;max-width:760px;width:100%;padding:16px;box-shadow:0 20px 60px #0006">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🧪 Laboratório de Ganchos</h3><button class="btn-claro" onclick="fecharLaboratorio()">✕ Fechar</button></div>
+    <p style="font-size:.82rem;color:var(--muted);margin:6px 0 4px">O mesmo vídeo vira <b>várias versões</b> — só muda a frase dos <b>3 primeiros segundos</b>. Cada versão sai como <b>🧪 reel de teste</b> (aparece primeiro pra quem não te segue), uma por dia. Depois você vê qual gancho segurou mais gente e repete o campeão. 🏆</p>
+    <label>Sobre o que é o vídeo?</label>
+    <div style="display:flex;gap:8px"><input type="text" id="labTema" value="${escapar(tema)}" style="flex:1"><button type="button" class="btn-claro" onclick="labGerar()">✨ Gerar ganchos</button></div>
+    <label>Escolha de 2 a 5 ganchos <span style="font-weight:400;color:var(--muted)">(pode editar o texto)</span></label>
+    <div id="labLista"></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-top:10px">
+      <div style="flex:1 1 260px;font-size:.84rem;background:var(--t2);border:1px solid var(--t2b);border-radius:12px;padding:10px 12px">
+        📅 <b>Uma versão por dia</b>, a partir do dia e horário do post.<br>🧪 Todas como <b>reel de teste</b> (se for bem, o Instagram libera pros seguidores sozinho).<br>✍️ Mesma legenda pra todas.
+      </div>
+      <canvas id="labPrevia" width="1080" height="1920" style="width:120px;border-radius:10px;background:#333;box-shadow:0 6px 20px #0003"></canvas>
+    </div>
+    <button type="button" class="btn" style="width:100%;margin-top:12px" onclick="labCriar()">🧪 Criar as versões e agendar</button>
+    <div id="labMsg" style="font-size:.82rem;color:var(--muted);margin-top:6px"></div>
+  </div>`;
+  document.body.appendChild(ov);
+  labDesenharLista(); arteCarregarFonte(_lab.kit.fonte).then(()=>labPrevia(0));
+}
+function fecharLaboratorio(){ const o=document.getElementById('labOverlay'); if(o) o.remove(); }
+function labGerar(){
+  let t=((document.getElementById('labTema')||{}).value||'').trim()||'o seu negócio'; t=t.charAt(0).toLowerCase()+t.slice(1); _lab.tema=t;
+  const ini=Math.floor(Math.random()*2); const est=LAB_ESTILOS.slice(ini,ini+5);
+  _lab.ganchos=est.map(([n,f],i)=>({estilo:n, txt:f(t), on:i<3})); labDesenharLista(); labPrevia(0);
+}
+function labDesenharLista(){
+  const el=document.getElementById('labLista'); if(!el) return;
+  el.innerHTML=_lab.ganchos.map((g,i)=>`<div style="display:flex;gap:8px;align-items:center;margin:5px 0">
+    <input type="checkbox" ${g.on?'checked':''} onchange="_lab.ganchos[${i}].on=this.checked" style="width:20px;height:20px;flex:none">
+    <span style="flex:none;width:118px;font-size:.78rem;color:var(--muted)">${g.estilo}</span>
+    <input type="text" value="${escapar(g.txt)}" oninput="_lab.ganchos[${i}].txt=this.value;labPrevia(${i})" onfocus="labPrevia(${i})" style="flex:1;min-width:0"></div>`).join('');
+}
+function labDesenharGancho(cv, txt){
+  const W=1080,H=1920; cv.width=W; cv.height=H; const g=cv.getContext('2d'); g.clearRect(0,0,W,H);
+  const k=_lab.kit; const F='"'+k.fonte+'", "Poppins", sans-serif'; const larg=W-200;
+  let tam=92, lin; do{ g.font='800 '+tam+'px '+F; lin=arteQuebrar(g,txt,larg-80); if(lin.length<=4) break; tam-=6; }while(tam>48);
+  const alt=lin.length*tam*1.15+80; const y=330;
+  g.save(); g.shadowColor='rgba(0,0,0,.35)'; g.shadowBlur=30; g.fillStyle=k.c1; arteRet(g,100,y,larg,alt,44); g.fill(); g.restore();
+  g.fillStyle=k.tx; g.textBaseline='top'; g.font='800 '+tam+'px '+F; g.textAlign='center';
+  lin.forEach((l,i)=>g.fillText(l,W/2,y+40+i*tam*1.15));
+}
+function labPrevia(i){
+  const cv=document.getElementById('labPrevia'); if(!cv||!_lab||!_lab.ganchos[i]) return;
+  const tmp=document.createElement('canvas'); labDesenharGancho(tmp,_lab.ganchos[i].txt);
+  cv.width=1080; cv.height=1920; const g=cv.getContext('2d'); g.fillStyle='#555'; g.fillRect(0,0,1080,1920);
+  g.fillStyle='#777'; g.font='600 70px sans-serif'; g.textAlign='center'; g.fillText('🎬 seu vídeo',540,1100); g.drawImage(tmp,0,0);
+}
+async function labCriar(){
+  const msg=document.getElementById('labMsg'); const esc=_lab.ganchos.filter(g=>g.on&&g.txt.trim());
+  if(esc.length<2){ msg.textContent='Escolha pelo menos 2 ganchos 💜'; return; }
+  if(esc.length>5){ msg.textContent='No máximo 5 ganchos por vídeo 💜'; return; }
+  const dataIni=(document.getElementById('mData')||{}).value||hojeISO(); const hora=(document.getElementById('mHora')||{}).value||'12:00';
+  const titulo=((document.getElementById('mTitulo')||{}).value||'').trim()||_lab.tema;
+  const legenda=(document.getElementById('mLegenda')||{}).value||'';
+  try{
+    msg.textContent='⏳ Preparando as versões…';
+    const grupo='lab'+Date.now().toString(36); const novos=[];
+    for(const [i,g] of esc.entries()){
+      const cv=document.createElement('canvas'); labDesenharGancho(cv,g.txt.trim());
+      const blob=await new Promise(ok=>cv.toBlob(ok,'image/png'));
+      const caminho=usuarioId+'/gancho-'+Date.now()+'-'+i+'.png';
+      const { error }=await sb.storage.from('midias').upload(caminho, blob, { contentType:'image/png', upsert:false }); if(error) throw error;
+      const url=sb.storage.from('midias').getPublicUrl(caminho).data.publicUrl;
+      const d=new Date(dataIni+'T12:00:00'); d.setDate(d.getDate()+i);
+      const dia=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      novos.push({ id:novoId(), clienteId:_lab.cid, redes:['instagram'], titulo:'🧪 '+titulo+' · gancho '+(i+1), data:dia, hora, tipo:'reel', status:'agendado',
+        legenda, legendas:{}, midias:[Object.assign({}, _lab.vid, { gancho:url, ganchoTexto:g.txt.trim(), ganchoEstilo:g.estilo })],
+        autoPublicar:true, virarStory:false, reelTeste:'auto', labGrupo:grupo, labGancho:g.txt.trim() });
+      msg.textContent='⏳ Versão '+(i+1)+' de '+esc.length+' pronta…';
+    }
+    novos.forEach(p=>dados.posts.push(p)); tocar();
+    fecharLaboratorio(); fecharModal();
+    try{ render(); }catch(e){}
+    alertaSuave('🧪 Pronto! '+novos.length+' versões agendadas como reel de teste, uma por dia a partir de '+dataIni.split('-').reverse().join('/')+' às '+hora+'. O robô escreve cada gancho nos 3 primeiros segundos. 🏆');
+  }catch(e){ msg.textContent='Não consegui criar as versões 😕 ('+(e&&e.message||e)+'). Tente de novo.'; }
 }
 async function enviarMidias(input){
   const todos = [...(input.files||[])]; if(!todos.length) return;
