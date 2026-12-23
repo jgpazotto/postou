@@ -790,7 +790,8 @@ async function prepararVideos(p, userId) {
     const cortes = (m && Array.isArray(m.cortes)) ? m.cortes.filter(c => Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1]) && c[1] > c[0]).slice(0, 200) : [];
     const moldura = (m && typeof m.moldura === 'string' && /^https:\/\//.test(m.moldura)) ? m.moldura : '';
     const partes = (m && Array.isArray(m.partes)) ? m.partes.filter(u => typeof u === 'string' && /^https:\/\//.test(u)).slice(0, 40) : [];
-    if (!m || m.tipo !== 'video' || (!/^postou-reels-/.test(m.nome || '') && !cortes.length && !moldura && !partes.length)) continue;
+    const gancho = (m && typeof m.gancho === 'string' && /^https:\/\//.test(m.gancho)) ? m.gancho : '';
+    if (!m || m.tipo !== 'video' || (!/^postou-reels-/.test(m.nome || '') && !cortes.length && !moldura && !partes.length && !gancho)) continue;
     const pasta = mkdtempSync(join(tmpdir(), 'reel-')), ent = join(pasta, 'entrada'), sai = join(pasta, 'saida.mp4');
     if (partes.length) {
       // 🎬 vídeo GRANDE: o site subiu em pedaços (limite de 48 MB por arquivo); aqui junta tudo de volta
@@ -815,21 +816,33 @@ async function prepararVideos(p, userId) {
     let filtros = cortes.length ? ['-vf', `select='${sel}',setpts=N/FRAME_RATE/TB`, '-af', `aselect='${sel}',asetpts=N/SR/TB`] : [];
     if (cortes.length) log('   ✂️ tirando as pausas (' + cortes.length + ' trechos)');
     const entradas = ['-i', ent];
-    if (moldura) {
-      // 🖼️ moldura do mês: PNG transparente por cima do vídeo inteiro
-      const rm = await fetch(moldura); if (!rm.ok) throw new Error('não baixei a moldura (' + rm.status + ')');
-      const png = join(pasta, 'moldura.png'); writeFileSync(png, Buffer.from(await rm.arrayBuffer()));
-      entradas.push('-i', png);
-      const v0 = cortes.length ? `[0:v]select='${sel}',setpts=N/FRAME_RATE/TB[v0]` : `[0:v]null[v0]`;
-      filtros = ['-filter_complex', `${v0};[1:v][v0]scale2ref[mo][v1];[v1][mo]overlay=0:0:format=auto[vout]`, '-map', '[vout]', '-map', '0:a?'];
+    if (moldura || gancho) {
+      // 🖼️ moldura do mês (vídeo inteiro) e 🧪 gancho do Laboratório (só nos 3 primeiros segundos): PNGs por cima do vídeo
+      const vch = []; let atual = '[0:v]', idx = 1;
+      if (cortes.length) { vch.push(`[0:v]select='${sel}',setpts=N/FRAME_RATE/TB[v0]`); atual = '[v0]'; }
+      if (moldura) {
+        const rm = await fetch(moldura); if (!rm.ok) throw new Error('não baixei a moldura (' + rm.status + ')');
+        const png = join(pasta, 'moldura.png'); writeFileSync(png, Buffer.from(await rm.arrayBuffer()));
+        entradas.push('-i', png);
+        vch.push(`[${idx}:v]${atual}scale2ref[mo][vm]`, `[vm][mo]overlay=0:0:format=auto[vmo]`); atual = '[vmo]'; idx++;
+        log('   🖼️ colocando a moldura do mês' + (m.molduraTema ? ' (' + m.molduraTema + ')' : ''));
+      }
+      if (gancho) {
+        const rg = await fetch(gancho); if (!rg.ok) throw new Error('não baixei o gancho (' + rg.status + ')');
+        const gp = join(pasta, 'gancho.png'); writeFileSync(gp, Buffer.from(await rg.arrayBuffer()));
+        entradas.push('-i', gp);
+        vch.push(`[${idx}:v]${atual}scale2ref[ga][vg]`, `[vg][ga]overlay=0:0:format=auto:enable='lte(t,3.2)'[vga]`); atual = '[vga]'; idx++;
+        log('   🧪 escrevendo o gancho nos 3 primeiros segundos');
+      }
+      if (partes.length) { vch.push(`${atual}scale='if(lt(iw,ih),min(1080,iw),-2)':'if(lt(iw,ih),-2,min(1080,ih))'[vsc]`); atual = '[vsc]'; }
+      filtros = ['-filter_complex', vch.join(';'), '-map', atual, '-map', '0:a?'];
       if (cortes.length) filtros.push('-af', `aselect='${sel}',asetpts=N/SR/TB`);
-      log('   🖼️ colocando a moldura do mês' + (m.molduraTema ? ' (' + m.molduraTema + ')' : ''));
     }
     // 📏 vídeo grande: diminui pra no máx. 1080 no lado menor e calcula a qualidade pra caber em ~44 MB
     let qualidade = ['-crf', '21'];
     if (partes.length) {
       const escala = "scale='if(lt(iw,ih),min(1080,iw),-2)':'if(lt(iw,ih),-2,min(1080,ih))'";
-      if (!moldura) {
+      if (!moldura && !gancho) {
         const iv = filtros.indexOf('-vf');
         if (iv >= 0) filtros[iv + 1] += ',' + escala; else filtros.push('-vf', escala);
       }
@@ -846,6 +859,7 @@ async function prepararVideos(p, userId) {
     if (partes.length) { m.partesOriginais = partes; delete m.partes; }
     if (cortes.length) delete m.cortes;
     if (moldura) { m.semMolduraVideo = m.url; delete m.moldura; }
+    if (gancho) { m.ganchoFeito = gancho; delete m.gancho; }
     const caminho = userId + '/reels-ig-' + Date.now() + '.mp4';
     const up = await fetch(SB_URL + '/storage/v1/object/midias/' + caminho, { method: 'POST',
       headers: { ...sbHeaders({ 'Content-Type': 'video/mp4', 'x-upsert': 'true' }) }, body: readFileSync(sai) });
