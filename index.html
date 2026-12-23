@@ -8625,7 +8625,7 @@ function abrirLaboratorio(){
   const vid=(midiasTemp||[]).find(m=>m&&m.tipo==='video'&&m.url&&!m.partes);
   if(!vid){ alertaSuave('🧪 Primeiro suba o VÍDEO do reel aqui no post (e espere o ✅ Pronto). Aí o Laboratório cria as versões com ganchos diferentes. 💜'); return; }
   const sel=document.getElementById('mCliente'); const c=sel?clientePorId(parseInt(sel.value)):null;
-  if(c && !c.igConta){ alertaSuave('🧪 O reel de teste é do Instagram: ligue o robô do Instagram desse perfil primeiro (🤖 Robô → 🚀 Ligar meu robô).'); return; }
+  if(c && !(c.igConta||c.metaPageId)){ alertaSuave('🧪 O reel de teste é do Instagram: ligue o robô do Instagram desse perfil primeiro (🤖 Robô → 🚀 Ligar meu robô).'); return; }
   const tema=labTema();
   _lab={ vid, cid:c?c.id:null, kit:Object.assign(arteKitPadrao(), (c&&c.kit)||{}), tema, ganchos:LAB_ESTILOS.slice(0,5).map(([n,f])=>({estilo:n, txt:f(tema), on:true})) };
   _lab.ganchos.forEach((g,i)=>{ g.on=i<3; });
